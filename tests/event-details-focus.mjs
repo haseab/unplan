@@ -59,12 +59,32 @@ try {
   await select();
   console.log('[TEST:EVENT-EDIT-FOCUS] PASS description submit and arrow navigation');
   await page.locator('.event-details .calendar-picker-trigger').click();
+  assert.equal(await page.locator('.calendar-shell').getAttribute('data-active-selection-surface'), 'sidebar', 'picker must own the active selection');
   await page.locator('.calendar-picker-search-input').fill('Other Calendar');
-  await page.keyboard.press('Meta+Enter');
+  await page.keyboard.press('Enter');
   await poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.calendar-event'))), 'calendar submit did not return focus', 2500);
+  assert.equal(await page.locator('.calendar-picker-menu').count(), 0, 'selection must close the picker');
+  assert.equal(await page.locator('.calendar-shell').getAttribute('data-active-selection-surface'), 'calendar', 'event must regain the active selection');
+  await page.keyboard.press('Meta+Shift+ArrowDown');
+  assert.equal(await page.locator('.calendar-picker-menu').count(), 0, 'modified arrow must not reopen the picker after Enter');
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  assert.equal(await page.locator('.calendar-picker-menu').count(), 0, 'resize must not reopen the picker after Enter');
+  await poll(() => page.locator('.event-editor-time').innerText().then(text => text.includes('1h 15m')), 'event resize did not resume after calendar selection');
   await page.keyboard.press('ArrowDown');
   await poll(() => page.evaluate(() => document.activeElement?.textContent?.includes('Next event')), 'arrow navigation did not resume');
   await select();
+  await page.locator('.event-details .calendar-picker-trigger').click();
+  await page.keyboard.press('Escape');
+  const durationBefore = await page.locator('.event-editor-time').innerText();
+  for (const shortcut of ['Meta+Shift+ArrowDown', 'Alt+Shift+ArrowDown']) {
+    await page.keyboard.press(shortcut);
+    assert.equal(await page.locator('.calendar-picker-menu').count(), 0, 'modified arrow on picker trigger must not open it');
+    assert.equal(await page.locator('.event-editor-time').innerText(), durationBefore, 'picker trigger must not resize the event');
+  }
+  await page.keyboard.press('ArrowDown');
+  await page.locator('.calendar-picker-search-input').waitFor();
+  await page.keyboard.press('Meta+Enter');
+  await poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.calendar-event'))), 'modified Enter must also restore event focus');
   await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('Notes after calendar change');
   await page.keyboard.press('Meta+Enter');
   await poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.calendar-event'))), 'notes after calendar change did not return focus');
