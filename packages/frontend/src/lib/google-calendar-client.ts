@@ -51,6 +51,21 @@ export const retainEventsForFailedGoogleAccounts = (
   return Boolean(accountId && failedAccountIds.has(accountId));
 });
 
+/** A calendar-list response owns membership, never the events of healthy sources. */
+export const reconcileImportedGoogleEvents = (
+  current: CalendarEvent[],
+  imported: CalendarSource[],
+  failedAccountIds: ReadonlySet<string>,
+) => {
+  const importedIds = new Set(imported.map(calendar => calendar.id));
+  const retained = current.filter(event => {
+    if (importedIds.has(event.calendarId)) return true;
+    const accountId = googleAccountIdForSource(event.calendarId);
+    return Boolean(accountId && failedAccountIds.has(accountId));
+  });
+  return retained.length === current.length ? current : retained;
+};
+
 export const mergeGoogleEventsAfterPartialSync = (
   current: CalendarEvent[],
   loaded: CalendarEvent[],

@@ -17,6 +17,8 @@ import {
   intentionalCalendarScrollDelta,
 } from "../lib/calendar-horizontal-position.js";
 
+import { calendarViewportReady, observeCalendarViewport } from "../lib/calendar-viewport.js";
+
 const DATE_RANGE_JUMP_THRESHOLD_DAYS = 7;
 const DAY_MIN_WIDTH = 110;
 const HORIZONTAL_SCROLL_SETTLE_MS = 160;
@@ -170,40 +172,34 @@ export function useInfiniteCalendarScroll({
     const pending = pendingBufferPosition.current;
     if (pending && !calendarDateBuffersEqual(pending.buffer, dateBuffer)) return;
 
-    if (!pending && positioned.current) return;
-    positioned.current = true;
-    pendingBufferPosition.current = null;
-    recentering.current = true;
-    scroller.setAttribute("data-calendar-recentering", "true");
-
     let frame = 0;
-    let attempts = 0;
     const positionScroller = () => {
-      const dayWidth = getDayWidth(scroller, renderedDayCount);
-      const maxScrollLeft = Math.max(scroller.scrollWidth - scroller.clientWidth, 0);
-      if ((!dayWidth || maxScrollLeft <= 0) && attempts < 12) {
-        attempts += 1;
-        frame = window.requestAnimationFrame(positionScroller);
+      if (!calendarViewportReady(scroller)) {
+        positioned.current = false;
+        recentering.current = true;
         return;
       }
+      if (!pendingBufferPosition.current && positioned.current) return;
+      const dayWidth = getDayWidth(scroller, renderedDayCount);
+      const maxScrollLeft = Math.max(scroller.scrollWidth - scroller.clientWidth, 0);
+      if (!dayWidth || maxScrollLeft <= 0) return;
+      recentering.current = true;
+      scroller.setAttribute("data-calendar-recentering", "true");
       const requestedScrollLeft = pending?.kind === "shift"
         ? pending.anchorScrollLeft + pending.dayOffset * dayWidth
-        : differenceInCalendarDays(
-            pending?.targetViewStart ?? viewStart,
-            renderStart,
-          ) * dayWidth;
-      scroller.scrollLeft = Math.min(
-        Math.max(requestedScrollLeft, 0),
-        maxScrollLeft,
-      );
+        : differenceInCalendarDays(pending?.targetViewStart ?? viewStart, renderStart) * dayWidth;
+      scroller.scrollLeft = Math.min(Math.max(requestedScrollLeft, 0), maxScrollLeft);
+      positioned.current = true;
+      pendingBufferPosition.current = null;
+      window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
         scroller.removeAttribute("data-calendar-recentering");
         recentering.current = false;
       });
     };
-    positionScroller();
-
+    const stop = observeCalendarViewport(scroller, positionScroller);
     return () => {
+      stop();
       window.cancelAnimationFrame(frame);
       scroller.removeAttribute("data-calendar-recentering");
       recentering.current = false;
@@ -213,7 +209,7 @@ export function useInfiniteCalendarScroll({
   const settleHorizontalScroll = React.useCallback(() => {
     const scroller = scrollRef.current;
     const buffer = dateBufferRef.current;
-    if (!scroller || recentering.current || pendingBufferPosition.current) return;
+    if (!scroller || !calendarViewportReady(scroller) || !positioned.current || recentering.current || pendingBufferPosition.current) return;
 
     const visibleStartOffsetDays = getVisibleStartOffsetDays(
       scroller,
@@ -439,6 +435,7 @@ export function useInfiniteCalendarScroll({
   const handleHorizontalScroll = React.useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
       const scroller = event.currentTarget;
+      if (!calendarViewportReady(scroller) || !positioned.current) return;
       const buffer = dateBufferRef.current;
       const reserves = getScrollReserves(
         scroller,
@@ -474,7 +471,7 @@ export function useInfiniteCalendarScroll({
   ) => {
     const scroller = scrollRef.current;
     const buffer = dateBufferRef.current;
-    if (!scroller) return canonicalViewStart;
+    if (!scroller || !calendarViewportReady(scroller) || !positioned.current || recentering.current || pendingBufferPosition.current) return canonicalViewStart;
     const visibleStartOffsetDays = getVisibleStartOffsetDays(
       scroller,
       buffer.dayCount,
