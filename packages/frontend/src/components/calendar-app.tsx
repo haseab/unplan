@@ -523,7 +523,7 @@ const navigationDirection = (
 const isEditableTarget = (target: EventTarget | null) => {
   const element = target as HTMLElement | null;
   return Boolean(
-    element?.closest("input, textarea, select, [contenteditable='true']"),
+    element?.closest("input, textarea, select, [contenteditable='true'], .calendar-picker"),
   );
 };
 
@@ -564,7 +564,9 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
   >("calendar");
   const activateSelectionSurfaceFromTarget = React.useCallback((target: EventTarget | null) => {
     if (!(target instanceof Element)) return;
-    if (target.closest(".calendar-workspace, .event-sidebar-panel")) {
+    if (target.closest(".calendar-picker")) {
+      setActiveSelectionSurface("sidebar");
+    } else if (target.closest(".calendar-workspace, .event-sidebar-panel")) {
       setActiveSelectionSurface("calendar");
     } else if (target.closest(".right-sidebar")) {
       setActiveSelectionSurface("sidebar");

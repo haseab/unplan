@@ -11,6 +11,7 @@ type CalendarPickerProps = {
   forcedOpen?: boolean;
   onChange: (calendarId: string) => void;
   onOpenChange?: (open: boolean) => void;
+  onSelectionComplete?: () => void;
   placeholder?: string;
   value: string | null;
 };
@@ -21,6 +22,7 @@ export function CalendarPicker({
   forcedOpen = false,
   onChange,
   onOpenChange,
+  onSelectionComplete,
   placeholder = "Choose calendar",
   value,
 }: CalendarPickerProps) {
@@ -104,10 +106,12 @@ export function CalendarPicker({
   const selectCalendar = (calendarId: string) => {
     onChange(calendarId);
     closePicker();
-    triggerRef.current?.focus({ preventScroll: true });
+    if (onSelectionComplete) onSelectionComplete();
+    else triggerRef.current?.focus({ preventScroll: true });
   };
 
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (filteredCalendars.length === 0) return;
@@ -131,6 +135,7 @@ export function CalendarPicker({
   return (
     <div
       className="calendar-picker"
+      onKeyDown={(event) => event.stopPropagation()}
       onBlurCapture={(event) => {
         if (
           event.relatedTarget instanceof Node
@@ -149,6 +154,7 @@ export function CalendarPicker({
         disabled={calendars.length === 0}
         onClick={() => open ? closePicker() : openPicker()}
         onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
           openPicker(event.key === "ArrowDown" ? selectedIndex : calendars.length - 1);

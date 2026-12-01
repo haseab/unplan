@@ -469,14 +469,7 @@ function EventDetailsEditor({
         if (keyboardEvent.target === titleRef.current) return;
         if (
           keyboardEvent.target instanceof Element
-          && keyboardEvent.target.closest(".calendar-picker-search-input")
-        ) return;
-        submitAndFocusEvent(keyboardEvent);
-      }}
-      onKeyDown={(keyboardEvent) => {
-        if (
-          !(keyboardEvent.target instanceof Element)
-          || !keyboardEvent.target.closest(".calendar-picker-search-input")
+          && keyboardEvent.target.closest(".calendar-picker")
         ) return;
         submitAndFocusEvent(keyboardEvent);
       }}
@@ -546,6 +539,10 @@ function EventDetailsEditor({
               onChange={changeCalendar}
               onOpenChange={(open) => {
                 if (!open) onCalendarPickerClose();
+              }}
+              onSelectionComplete={() => {
+                onFocusEvent(edited);
+                void flushUpdate();
               }}
               value={edited.calendarId}
             />
