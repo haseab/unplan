@@ -5,6 +5,8 @@ import { priorityCalendarTriageTasks } from "../lib/priority-calendar-triage.js"
 import { openPriorityTaskCapture } from "../lib/priority-task-ai.js";
 import type { CalendarTaskTriage } from "../lib/calendar-task-triage.js";
 import { panelCoordinates } from "../runtime.js";
+import { useCalendarOpening } from "../hooks/use-calendar-opening.js";
+import { calendarViewportReady } from "../lib/calendar-viewport.js";
 import { eventCaptureAttributes, frontendHost } from "../runtime.js";
 
 import { addScopedKeyListener, frontendDocument, frontendStorage, removeScopedKeyListener } from "../runtime.js";
@@ -144,7 +146,6 @@ import {
 import {
   CALENDAR_POSITION_STORAGE_KEY,
   createCalendarPositionHistory,
-  parseStoredCalendarPosition,
   pushCalendarPosition,
   redoCalendarPosition,
   serializeCalendarPosition,
@@ -246,9 +247,7 @@ import {
   type EventNavigationTransition,
 } from "../lib/event-keyboard-navigation.js";
 import {
-  CALENDAR_TIME_SCALE_STORAGE_KEY,
   calendarGridLineDensity,
-  parseStoredCalendarTimeScale,
 } from "../lib/calendar-time-scale.js";
 import {
   MINUTES_IN_DAY,
@@ -298,7 +297,7 @@ import {
   mergeGoogleEventsForRange,
   reconcileImportedGoogleCalendars,
   reconcileImportedGoogleVisibility,
-  retainEventsForFailedGoogleAccounts,
+  reconcileImportedGoogleEvents,
 } from "../lib/google-calendar-client.js";
 import {
   includeCalendarEventLoadRange,
@@ -856,6 +855,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
   );
   const googleEventsLoadControllerRef = React.useRef<AbortController | null>(null);
   const googleEventsLoadVersionRef = React.useRef(0);
+  const lastSuccessfulCalendarSyncRef = React.useRef(0);
   const googleEventsCoverageRef = React.useRef<CalendarEventLoadCoverage | null>(null);
   const googleEventsDesiredRangeRef = React.useRef<GoogleEventLoadTarget | null>(null);
   const googleEventsRangeWorkerRef = React.useRef<Promise<void> | null>(null);
@@ -1389,55 +1389,8 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     }
   }, []);
 
-  const positionRestored = React.useRef(false);
+  const goToToday = useCalendarOpening({ scrollRef, pixelsPerMinute, setViewStart: setWeekStart });
   React.useEffect(() => {
-    const storedPosition = parseStoredCalendarPosition(
-      frontendStorage.getItem(CALENDAR_POSITION_STORAGE_KEY),
-    );
-    const restoredPosition = storedPosition
-      ? {
-          ...storedPosition,
-          dayCount: normalizeDayCount(storedPosition.dayCount),
-          viewStart: new Date(storedPosition.viewStart).toISOString(),
-        }
-      : null;
-    const initialScrollTop =
-      restoredPosition?.scrollTop ??
-      7.5 *
-        60 *
-        parseStoredCalendarTimeScale(frontendStorage.getItem(CALENDAR_TIME_SCALE_STORAGE_KEY));
-    const restoredStart = restoredPosition ? new Date(restoredPosition.viewStart) : null;
-
-    if (!positionRestored.current) {
-      applyingPositionHistoryRef.current = true;
-      lastObservedScrollTopRef.current = initialScrollTop;
-    }
-    if (!positionRestored.current && restoredPosition && restoredStart) {
-      currentCalendarPositionRef.current = {
-        dayCount: restoredPosition.dayCount,
-        weekStart: restoredStart,
-      };
-      positionHistoryRef.current = createCalendarPositionHistory(restoredPosition);
-      persistCalendarPosition(restoredPosition);
-    }
-
-    let scrollFrame = 0;
-    let layoutFrame = positionRestored.current
-      ? 0
-      : window.requestAnimationFrame(() => {
-          if (restoredPosition && restoredStart) {
-            setDayCount(restoredPosition.dayCount);
-            setWeekStart(restoredStart);
-          }
-          scrollFrame = window.requestAnimationFrame(() => {
-            if (scrollRef.current) {
-              scrollRef.current.scrollTop = initialScrollTop;
-            }
-            applyingPositionHistoryRef.current = false;
-            positionRestored.current = true;
-          });
-        });
-
     const persistCurrentPosition = () => {
       const current = currentCalendarPositionRef.current;
       const visibleViewStart = getVisibleViewStart(
@@ -1446,17 +1399,13 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
       );
       persistCalendarPosition({
         dayCount: current.dayCount,
-        scrollTop: scrollRef.current?.scrollTop ?? initialScrollTop,
+        scrollTop: scrollRef.current?.scrollTop ?? 0,
         viewStart: visibleViewStart.toISOString(),
       });
     };
     window.addEventListener("pagehide", persistCurrentPosition);
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => {
-      window.cancelAnimationFrame(layoutFrame);
-      window.cancelAnimationFrame(scrollFrame);
-      layoutFrame = 0;
-      scrollFrame = 0;
       window.removeEventListener("pagehide", persistCurrentPosition);
       window.clearInterval(timer);
       if (positionScrollTimerRef.current !== null) {
@@ -1539,6 +1488,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
 
   const handleCalendarScroll = React.useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
+      if (!calendarViewportReady(event.currentTarget)) return;
       handleHorizontalScroll(event);
       if (applyingPositionHistoryRef.current) return;
       const scrollTop = event.currentTarget.scrollTop;
@@ -1581,8 +1531,9 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
       data.calendars,
       failedAccountIds,
     ));
-    setEvents((current) => retainEventsForFailedGoogleAccounts(
+    setEvents((current) => reconcileImportedGoogleEvents(
       current,
+      data.calendars,
       failedAccountIds,
     ));
     if (data.errors.length) {
@@ -1759,6 +1710,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
         pendingRenderedEventFocusRef.current = deactivatedEventFocusRef.current;
       }
 
+      if (!data.errors?.length) lastSuccessfulCalendarSyncRef.current = Date.now();
       rememberRecentEventTitles(refreshedSelection.events);
       setEvents(refreshedSelection.events);
       setSelected(refreshedSelection.selectedIds);
@@ -1922,7 +1874,8 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
   }, [google.connected, googleEventLoadKey, processGoogleEventRangeQueue, refreshTodoist, renderStart, renderedDayCount, todoistConnected]);
 
   useGoogleCalendarRefresh({
-    canRefresh: () => !hasActiveActionToast(),
+    canRefresh: () => !hasActiveActionToast() && !googleEventsRangeWorkerRef.current,
+    lastRefreshedAt: () => lastSuccessfulCalendarSyncRef.current,
     enabled: google.connected,
     onRefresh: requestCalendarRefresh,
   });
@@ -6112,7 +6065,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
         <header className="topbar">
           <div className="topbar-left">
             {!sidebarOpen && <button className="icon-button" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar"><Menu size={17} /></button>}
-            <button className="today-button" onClick={() => setWeekStart(startOfCalendarWeek(new Date()))}>Today</button>
+            <button className="today-button" onClick={goToToday}>Today</button>
             <div className="nav-pair"><button aria-label="Previous days" onClick={() => navigateDays(-dayCount)}><ChevronLeft size={17} /></button><button aria-label="Next days" onClick={() => navigateDays(dayCount)}><ChevronRight size={17} /></button></div>
             <h1>{weekLabel(weekStart, dayCount)}</h1>
           </div>
