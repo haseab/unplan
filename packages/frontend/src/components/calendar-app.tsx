@@ -1,4 +1,5 @@
 "use client";
+import { taskTriageRestoration, type TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
 import { useEventCalendarDefaults } from "../hooks/use-event-calendar-defaults.js";
 import { PriorityCalendarTriage } from "./priority-calendar-triage.js";
 import { priorityCalendarTriageTasks } from "../lib/priority-calendar-triage.js";
@@ -4471,7 +4472,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
 
   const scheduleTodoistTasks = React.useCallback((
     taskDrafts: Array<{ draft: EventCreationDraft; task: TodoistTask }>,
-    onRestore?: () => void,
+    onRestore?: TaskTriageRestore,
   ) => {
     if (!taskDrafts.length) return;
     const nonce = Date.now();
@@ -4553,7 +4554,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           });
           removeOptimisticEvents();
           restoreTodoistTasks(moves.map(({ task }) => task));
-          onRestore?.();
+          onRestore?.("undo");
         },
         onSubmit: async (reportProgress) => {
           const hasGoogleEvents = moves.some(({ event }) => event.provider === "google");
@@ -4578,7 +4579,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
             });
             removeOptimisticEvents(new Set(failedMoves.map(({ event }) => event.id)));
             restoreTodoistTasks(failedMoves.map(({ task }) => task));
-            onRestore?.();
+            onRestore?.("failure");
             toast.error(
               `${failedMoves.length} ${failedMoves.length === 1 ? "task" : "tasks"} could not be scheduled`,
             );
@@ -4629,7 +4630,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           });
           removeOptimisticEvents();
           restoreTodoistTasks(moves.map(({ task }) => task));
-          onRestore?.();
+          onRestore?.("failure");
           toast.error(
             error instanceof Error
               ? error.message
@@ -4644,7 +4645,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     return moves;
   }, [completeTodoistTask, completeExtractedTask, extractionProject?.id, optimisticallyRemoveExtractedTask, restoreExtractedTask, defaultTaskCalendar, removeLocalTodoistTasks, replaceLocalTodoistTask, toastDuration, writableCalendars]);
 
-  const scheduleTodoistTaskAtPresent = React.useCallback((task: TodoistTask, onRestore?: () => void) => {
+  const scheduleTodoistTaskAtPresent = React.useCallback((task: TodoistTask, onRestore?: TaskTriageRestore) => {
     const present = latestQuarterHour(new Date());
     const details = calendarEventDetailsFromTodoistContent(task.content);
     const durationMinutes = details.durationMinutes ?? 30;
@@ -6639,10 +6640,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           const refreshImmediately = date.getTime() <= reference.getTime();
           const content = refreshImmediately ? priorityTaskContentRefreshedNow(task, taskGroupParents, reference)
             : priorityTaskContentWithReviewAt(task, date, reference, period);
-          const restore = () => {
-            replaceLocalTodoistTask(task);
-            onRestore();
-          };
+          const restore = taskTriageRestoration(() => replaceLocalTodoistTask(task), onRestore);
           replaceLocalTodoistTask({ ...task, content, optimistic: true });
           if (refreshImmediately) {
             setNow(reference);
@@ -6651,12 +6649,12 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
             : `Follow up ${todoistTaskDisplayTitle(task.content)} on ${date.toLocaleString()}`, {
             duration: toastDuration,
             resourceIds: [task.id],
-            onUndo: restore,
+            onUndo: restore.undo,
             onSubmit: async () => {
               await updateTodoistTask(task.id, { content, description: task.description });
             },
             onError: (error) => {
-              restore();
+              restore.failure();
               toast.error(error instanceof Error ? error.message : "Follow-up could not be saved");
             },
           });
@@ -6694,10 +6692,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
               });
             },
             onError: (error) => {
-              setTaskTriageMode("normal");
-              setReturningTriageTask({ direction: "right", id: task.id });
               replaceLocalTodoistTask(task);
-              setShowTaskTriage(true);
               toast.error(error instanceof Error ? error.message : "Task group could not be updated");
             },
             resourceIds: [task.id],
@@ -6706,11 +6701,11 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
         }}
         onCompleteTask={async (task, onRestore) => {
           removeLocalTodoistTasks(new Set([task.id]));
-          const restore = () => { replaceLocalTodoistTask(task); onRestore?.(); };
+          const restore = taskTriageRestoration(() => replaceLocalTodoistTask(task), onRestore);
           queueActionToast(`Completed ${todoistTaskDisplayTitle(task.content)}`, {
-            duration: toastDuration, resourceIds: [task.id], onUndo: restore,
+            duration: toastDuration, resourceIds: [task.id], onUndo: restore.undo,
             onSubmit: () => completeTodoistTask(task.id),
-            onError: error => { restore(); toast.error(error instanceof Error ? error.message : "Task completion could not be saved"); },
+            onError: error => { restore.failure(); toast.error(error instanceof Error ? error.message : "Task completion could not be saved"); },
           });
         }}
         onReturnAnimationEnd={(taskId) => setReturningTriageTask((current) =>
@@ -6724,11 +6719,13 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           setShowTaskTriage(true);
         }}
         onScheduleTask={async (task, onRestore) => {
-          const restore = isExtractedTodoistTask(task, extractionProject?.id) ? () => {
-            setTaskTriageMode("extracted");
-            setReturningTriageTask({ id: task.id, direction: "left" });
-            setShowTaskTriage(true);
-            onRestore?.();
+          const restore = isExtractedTodoistTask(task, extractionProject?.id) ? (reason: "undo" | "failure" = "undo") => {
+            if (reason === "undo") {
+              setTaskTriageMode("extracted");
+              setReturningTriageTask({ id: task.id, direction: "left" });
+              setShowTaskTriage(true);
+            }
+            onRestore?.(reason);
           } : onRestore;
           scheduleTodoistTaskAtPresent(task, restore);
         }}
@@ -6776,10 +6773,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
               },
               onError: (error) => {
                 if (stagedTask) removeLocalTodoistTasks([stagedTask.id]);
-                setTaskTriageMode("extracted");
-                setReturningTriageTask({ direction: returnDirection, id: task.id });
                 restoreExtractedTask(task);
-                setShowTaskTriage(true);
                 toast.error(
                   error instanceof Error
                     ? error.message

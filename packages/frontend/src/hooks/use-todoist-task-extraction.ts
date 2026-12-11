@@ -2,6 +2,7 @@
 
 
 import * as React from "react";
+import { createTriageReadGate } from "../lib/task-triage-lifecycle.js";
 import {
   closeTodoistTask,
   deleteTodoistTask,
@@ -50,7 +51,8 @@ export function useTodoistTaskExtraction({
     [extractionProject, preferredProjectId, projects],
   );
 
-  const refresh = React.useCallback(async () => {
+  const readGate = React.useRef(createTriageReadGate<TodoistTask[]>());
+  const load = React.useCallback(async () => {
     if (!token || !extractionProjectId) {
       loadVersionRef.current += 1;
       setTasks([]);
@@ -73,6 +75,10 @@ export function useTodoistTaskExtraction({
       if (loadVersion === loadVersionRef.current) setLoading(false);
     }
   }, [extractionProjectId, token]);
+
+  const refresh = React.useCallback(() => readGate.current(
+    JSON.stringify([token, extractionProjectId]), load,
+  ), [token, extractionProjectId, load]);
 
   React.useEffect(() => {
     const initialTimer = window.setTimeout(() => void refresh(), 0);
