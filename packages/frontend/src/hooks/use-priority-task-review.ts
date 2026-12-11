@@ -1,6 +1,7 @@
 "use client";
 
 
+import type { TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
 import type { TaskReviewPeriod } from "../lib/task-review-period.js";
 
 import * as React from "react";
@@ -21,12 +22,12 @@ export function usePriorityTaskReview(
   tasks: TodoistTask[],
   onRestore: (card: PriorityReviewCard) => void,
   initialReturning: PriorityReviewCard | null,
-  onSchedule: (task: TodoistTask, onRestore?: () => void) => Promise<void>,
-  onCompleteTask: (task: TodoistTask, onRestore?: () => void) => Promise<void>,
+  onSchedule: (task: TodoistTask, onRestore?: TaskTriageRestore) => Promise<void>,
+  onCompleteTask: (task: TodoistTask, onRestore?: TaskTriageRestore) => Promise<void>,
   onFollowUp: (
     task: TodoistTask,
     date: Date,
-    onRestore: () => void,
+    onRestore: TaskTriageRestore,
     period?: TaskReviewPeriod,
   ) => Promise<void>,
 ) {
@@ -52,10 +53,10 @@ export function usePriorityTaskReview(
           decision.kind === "follow-up" ? "right" : decision.kind === "complete" ? "up" : "left",
       };
       dispatch({ type: "resolve", card });
-      const restore = () => {
+      const restore: TaskTriageRestore = (reason = "undo") => {
         dispatch({ type: "restore", card });
         locked.current = false;
-        onRestore(card);
+        if (reason === "undo") onRestore(card);
       };
       const mutation =
         decision.kind === "follow-up"
@@ -64,7 +65,7 @@ export function usePriorityTaskReview(
             ? onCompleteTask(target, restore)
             : onSchedule(target, restore);
       void mutation.catch((caught) => {
-        restore();
+        restore("failure");
         setError(caught instanceof Error ? caught.message : "Could not update task");
       });
     },

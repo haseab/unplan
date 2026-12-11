@@ -8,6 +8,7 @@ import { taskCaptureAttributes } from "../runtime.js";
 import { TaskContext as SavedConversation } from "../host-components.js";
 import { triageOwnsKeyboardEvent } from "../lib/triage-keyboard-scope.js";
 
+import type { TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
 import type { TaskReviewPeriod } from "../lib/task-review-period.js";
 
 import {
@@ -60,14 +61,14 @@ type TaskTriageDialogProps = {
   onFollowUpTask: (
     task: TodoistTask,
     date: Date,
-    onRestore: () => void,
+    onRestore: TaskTriageRestore,
     period?: TaskReviewPeriod,
   ) => Promise<void>;
   onAssignGroup: (task: TodoistTask, group: string, intent?: "choose" | "keep") => Promise<void>;
-  onCompleteTask: (task: TodoistTask, onRestore?: () => void) => Promise<void>;
+  onCompleteTask: (task: TodoistTask, onRestore?: TaskTriageRestore) => Promise<void>;
   onOpenChange: (open: boolean) => void;
   onCompleteFollowUp: () => void;
-  onScheduleTask: (task: TodoistTask, onRestore?: () => void) => Promise<void>;
+  onScheduleTask: (task: TodoistTask, onRestore?: TaskTriageRestore) => Promise<void>;
   onRestorePriorityTask: (card: PriorityReviewCard) => void;
   onRenameTask: (task: TodoistTask, title: string) => Promise<void>;
   onResolveExtracted: (task: TodoistTask, resolution: "delete" | "keep") => Promise<void>;

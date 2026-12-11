@@ -7,6 +7,7 @@ import { taskCaptureAttributes } from "../runtime.js";
 
 import { triageOwnsKeyboardEvent } from "../lib/triage-keyboard-scope.js";
 
+import type { TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
 import type { TaskReviewPeriod } from "../lib/task-review-period.js";
 
 import * as React from "react";
@@ -36,12 +37,12 @@ type Props = {
   onSkip: (task: TodoistTask) => void;
   onPrevious: () => void;
   onRename: (task: TodoistTask, title: string) => Promise<void>;
-  onSchedule: (task: TodoistTask, onRestore?: () => void) => Promise<void>;
-  onCompleteTask: (task: TodoistTask, onRestore?: () => void) => Promise<void>;
+  onSchedule: (task: TodoistTask, onRestore?: TaskTriageRestore) => Promise<void>;
+  onCompleteTask: (task: TodoistTask, onRestore?: TaskTriageRestore) => Promise<void>;
   onFollowUp: (
     task: TodoistTask,
     date: Date,
-    onRestore: () => void,
+    onRestore: TaskTriageRestore,
     period?: TaskReviewPeriod,
   ) => Promise<void>;
   calendars: CalendarSource[];
