@@ -1,4 +1,5 @@
 "use client";
+import { useCalendarPresentation } from "./calendar-presentation.js";
 import { frontendHost } from "../runtime.js";
 
 import { addScopedKeyListener, frontendDocument, removeScopedKeyListener } from "../runtime.js";
@@ -230,7 +231,7 @@ export function TodoistSidebar({
   onOpenExtractedTriage,
   onOpenNormalTriage,
   onOpenPriorityReview,
-  followUpCount,
+  followUpCount: suppliedFollowUpCount,
   scheduledFollowUpCount,
   onManageFollowUps,
   onOpenFollowUps,
@@ -240,7 +241,10 @@ export function TodoistSidebar({
   normalTriageCount: suppliedNormalCount,
   priorityTriageCount: suppliedPriorityCount,
 }: TodoistSidebarProps) {
-  const showTaskReviewBanners = frontendHost().taskReviewBanners !== false;
+  const { taskList } = useCalendarPresentation();
+  const continuous = taskList?.layout === "continuous";
+  const followUpCount = continuous ? 0 : suppliedFollowUpCount;
+  const showTaskReviewBanners = !continuous && frontendHost().taskReviewBanners !== false;
   const extractedTriageCount = showTaskReviewBanners ? suppliedExtractedCount : 0;
   const normalTriageCount = showTaskReviewBanners ? suppliedNormalCount : 0;
   const priorityTriageCount = showTaskReviewBanners ? suppliedPriorityCount : 0;
@@ -438,6 +442,11 @@ export function TodoistSidebar({
   );
   const taskGroups = React.useMemo(
     () => {
+      // A presentation-only flat list. Keep each task's original folder metadata
+      // for scheduling, Undo and provider writes.
+      if (continuous) return [[TODOIST_ROOT_GROUP, tasks.map(task => ({
+        task, details: calendarEventDetailsFromTodoistContent(task.content),
+      }))]] as ReturnType<typeof groupTodoistTasks>;
       const flattened = flattenTodoistGroupTree(
         unorderedTaskGroups,
         groupOrder,
@@ -452,7 +461,7 @@ export function TodoistSidebar({
         ...flattened.filter(([group]) => group === TODOIST_ROOT_GROUP),
       ];
     },
-    [groupOrder, groupParents, unorderedTaskGroups],
+    [continuous, tasks, groupOrder, groupParents, unorderedTaskGroups],
   );
   const visibleTaskGroups = React.useMemo(
     () => taskGroups.filter(([group]) => {
@@ -485,7 +494,7 @@ export function TodoistSidebar({
     () => orderedVisibleTasks.map(({ id }) => id),
     [orderedVisibleTasks],
   );
-  const priorityReviewCount = priorityTriageCount ?? priorityReviewTasks(tasks, groupParents).length;
+  const priorityReviewCount = continuous ? 0 : priorityTriageCount ?? priorityReviewTasks(tasks, groupParents).length;
   const sidebarNavigation = React.useMemo(
     () => [
       ...sidebarTriageNavigationItems({
@@ -1400,7 +1409,7 @@ export function TodoistSidebar({
   return (
     <div className="todoist-panel" data-task-multi-selection={selectedTaskIds.size > 1 ? "true" : undefined} data-selection-navigation={navigationActive ? "true" : undefined}>
       <div className="todo-event-list-heading">
-        <span><strong>Event Storage</strong><small>{tasks.length} {tasks.length === 1 ? "event task" : "event tasks"}</small></span>
+        <span><strong>{taskList?.heading ?? "Event Storage"}</strong><small>{tasks.length} {tasks.length === 1 ? "event task" : "event tasks"}</small></span>
         <div>
           <button
             type="button"
@@ -1415,6 +1424,7 @@ export function TodoistSidebar({
           >
             <Plus size={14} />
           </button>
+          {!continuous && <>
           <button
             type="button"
             onClick={() => {
@@ -1427,6 +1437,7 @@ export function TodoistSidebar({
           >
             <FolderPlus size={14} />
           </button>
+          </>}
           <button
             type="button"
             onClick={onManageFollowUps}
@@ -1493,9 +1504,10 @@ export function TodoistSidebar({
         </form>
       )}
 
+      {taskList?.shortcuts}
       {error && <div className="todoist-error">{error}</div>}
-      {!loading && tasks.length === 0 && customGroups.length === 0 && triageCount <= 0 ? (
-        <div className="todoist-list-empty"><CalendarPlus size={19} /><strong>No stored event tasks</strong><span>Add a task here or drag an event from the calendar to store it for later.</span></div>
+      {!loading && tasks.length === 0 && (continuous || customGroups.length === 0) && triageCount <= 0 ? (
+        <div className="todoist-list-empty"><CalendarPlus size={19} /><strong>{taskList?.emptyTitle ?? "No stored event tasks"}</strong><span>{taskList?.emptyDescription ?? "Add a task here or drag an event from the calendar to store it for later."}</span></div>
       ) : (
         <div
           className="todo-event-groups"
@@ -1588,7 +1600,7 @@ export function TodoistSidebar({
             const childGroupNameExists = Boolean(normalizedChildGroupName)
               && taskGroups.some(([candidate]) => candidate.toLocaleLowerCase()
                 === normalizedChildGroupName.toLocaleLowerCase());
-            const externalProjection = calendarDropProjection?.group === group
+            const externalProjection = calendarDropProjection?.group === (continuous ? taskList.defaultGroup ?? group : group)
               ? calendarDropProjection
               : null;
             const renderExternalProjection = () => externalProjection?.items.map((item) => (
@@ -1617,7 +1629,7 @@ export function TodoistSidebar({
               data-group-nest-over={showGroupNestProjection ? "true" : undefined}
               data-group-drag-over={dragOverGroup === group ? "true" : undefined}
               data-calendar-drag-over={externalProjection ? "true" : undefined}
-              data-unplan-group={group}
+              data-unplan-group={continuous ? taskList.defaultGroup ?? group : group}
               style={{ "--folder-depth": groupAncestors.length } as React.CSSProperties}
               onDragLeave={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
@@ -2176,8 +2188,9 @@ export function TodoistSidebar({
                           if (targetTask) focusTask(targetTask.id);
                         }}
                         onMove={(direction) => moveTaskByKeyboard(task, direction)}
-                        onMoveToFolder={(direction) =>
-                          moveTaskToFolderByKeyboard(task, direction)}
+                        onMoveToFolder={(direction) => {
+                          if (!continuous) moveTaskToFolderByKeyboard(task, direction);
+                        }}
                         onNavigateBack={() => returnToPreviousQueueTask(task)}
                         onRename={(title) => onRenameTask(task, title)}
                         onResize={(minutes) => onResizeTask(task, minutes)}

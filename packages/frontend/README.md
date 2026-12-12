@@ -35,3 +35,15 @@ Consumers install the exact artifact rather than copying source files or followi
 an unpinned branch. Local development can use the same `npm pack` artifact.
 Compatibility files in `src/` and consuming apps re-export this package; edit the
 implementation here.
+
+CalendarApp accepts an optional presentation prop scoped to the mounted calendar.
+The default is the full scrolling calendar with grouped tasks. A host can choose
+a fixed daily range, a time-dependent day limit, compact cards and a continuous
+task list independently. A task selector returns visible tasks and folder names
+without changing the underlying provider records. Changing the calendar layout
+remounts the view. Keep the layout stable during an editing session.
+
+TaskTriageDialog defaults to modal presentation. Workspace hosts supply
+presentation="workspace" and handle routing and persistence through the existing
+action callbacks. Forward the restore reason to restoreTaskReview so only
+explicit Undo requests navigation.

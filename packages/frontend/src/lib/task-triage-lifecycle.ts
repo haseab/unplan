@@ -19,3 +19,13 @@ export function createTriageReadGate<T>() {
     return flight.promise;
   };
 }
+
+/** Apply rollback locally even if the host has since navigated away. */
+export function restoreTaskReview(
+  reason: TaskTriageRestoreReason,
+  restoreCard: TaskTriageRestore | undefined,
+  returnToReview: () => void,
+) {
+  restoreCard?.(reason);
+  if (reason === "undo") returnToReview();
+}

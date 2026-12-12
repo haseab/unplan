@@ -1,7 +1,7 @@
 "use client";
 
 
-import type { TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
+import { restoreTaskReview, type TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
 import type { TaskReviewPeriod } from "../lib/task-review-period.js";
 
 import * as React from "react";
@@ -54,9 +54,10 @@ export function usePriorityTaskReview(
       };
       dispatch({ type: "resolve", card });
       const restore: TaskTriageRestore = (reason = "undo") => {
-        dispatch({ type: "restore", card });
-        locked.current = false;
-        if (reason === "undo") onRestore(card);
+        restoreTaskReview(reason, () => {
+          dispatch({ type: "restore", card });
+          locked.current = false;
+        }, () => onRestore(card));
       };
       const mutation =
         decision.kind === "follow-up"

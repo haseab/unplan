@@ -1750,3 +1750,35 @@ kbd {
 .priority-calendar-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .priority-calendar-actions kbd { margin-left: 6px; color: var(--muted); font-size: 10px; }
 .priority-calendar-triage [role="alert"] { color: var(--danger, #e05252); }
+
+/* The focused workspace keeps calendar sources in an optional overlay. */
+.calendar-shell-daily .sidebar.sidebar-open { position: absolute; inset: 0 auto 0 0; height: 100%; box-shadow: 8px 0 24px var(--shadow-color); }
+.calendar-shell-daily .priority-calendar-triage:not([data-task-triage-root]) { display: none; }
+.daily-task-shortcuts { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--text-soft); font-size: 11px; line-height: 1.7; }
+.daily-task-shortcuts kbd { white-space: nowrap; font-size: 10px; }
+.calendar-shell-daily .topbar-right .view-button { display: inline-flex; }
+
+.calendar-shell-daily .calendar-scroll { overflow-x: hidden; overflow-y: auto; scroll-snap-type: none; touch-action: pan-y; }
+.calendar-shell-daily .day-headings { min-width: 0; }
+
+/* Calendar day lanes and the task list share one width in the daily workspace. */
+.calendar-shell-daily { --right-sidebar-width: calc((100% - 57px) / (var(--daily-day-count, 1) + 1)); }
+.calendar-shell-daily .right-sidebar { position: relative; inset: auto; width: var(--right-sidebar-width); flex-basis: var(--right-sidebar-width); box-shadow: none; }
+
+.calendar-shell-daily .right-sidebar-header,
+.calendar-shell-daily .right-sidebar-content { width: 100%; }
+.calendar-shell-daily .calendar-workspace { container-type: inline-size; }
+@container (max-width: 450px) {
+  .calendar-shell-daily .topbar { padding: 0 8px; }
+  .calendar-shell-daily .topbar-left { gap: 4px; }
+  .calendar-shell-daily .topbar-left h1,
+  .calendar-shell-daily .sync-state,
+  .calendar-shell-daily .topbar-search-button span,
+  .calendar-shell-daily .topbar-search-button kbd { display: none; }
+  .calendar-shell-daily .topbar-search-button { min-width: 26px; width: 26px; padding: 0; }
+  .calendar-shell-daily .topbar .icon-button { width: 26px; min-width: 26px; }
+  .calendar-shell-daily .today-button { padding: 0 7px; }
+  .calendar-shell-daily .nav-pair button { width: 22px; }
+  .calendar-shell-daily .view-button { padding: 0 7px; }
+  .calendar-shell-daily .topbar-right { gap: 3px; }
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
 import * as React from "react";
 import { X } from "lucide-react";
 import type { TodoistTask } from "../lib/todoist.js";
@@ -10,8 +11,8 @@ import { InlineMarkdownLinks } from "./inline-markdown-links.js";
 
 export function PriorityCalendarTriage({ tasks, onSchedule, onDelete, onSendToAi }: {
   tasks: TodoistTask[];
-  onSchedule: (task: TodoistTask, restore: () => void) => void;
-  onDelete: (task: TodoistTask, restore: () => void) => Promise<boolean>;
+  onSchedule: (task: TodoistTask, restore: TaskTriageRestore) => void;
+  onDelete: (task: TodoistTask, restore: TaskTriageRestore) => Promise<boolean>;
   onSendToAi: (anchor: HTMLElement | null) => void;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -27,9 +28,9 @@ export function PriorityCalendarTriage({ tasks, onSchedule, onDelete, onSendToAi
     if (action === "close") { setOpen(false); return; }
     if (!current || locked.current) return;
     const task = current;
-    const restore = () => {
+    const restore: TaskTriageRestore = (reason = "undo") => {
       setReviewed((previous) => { const next = new Set(previous); next.delete(task.id); return next; });
-      setOpen(true);
+      if (reason === "undo") setOpen(true);
     };
     setError(null);
     if (action === "ai") {
@@ -48,9 +49,9 @@ export function PriorityCalendarTriage({ tasks, onSchedule, onDelete, onSendToAi
     setReviewed((previous) => new Set([...previous, task.id]));
     try {
       if (action === "schedule") onSchedule(task, restore);
-      else if (action === "delete") { if (!await onDelete(task, restore)) restore(); }
+      else if (action === "delete") { if (!await onDelete(task, restore)) restore("failure"); }
     } catch (caught) {
-      restore();
+      restore("failure");
       setError(caught instanceof Error ? caught.message : "Could not update task");
     } finally { locked.current = false; setBusy(false); }
   };

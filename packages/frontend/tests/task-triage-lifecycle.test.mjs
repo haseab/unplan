@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTriageReadGate, taskTriageRestoration } from '../dist/lib/task-triage-lifecycle.js';
+import { restoreTaskReview, createTriageReadGate, taskTriageRestoration } from '../dist/lib/task-triage-lifecycle.js';
 import { createPendingActionStore } from '../dist/lib/pending-actions.js';
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
@@ -8,8 +8,7 @@ test('a delayed failure restores task data and review state without reopening a 
   const store = createPendingActionStore();
   let taskPresent = false, reviewOpen = false, restoredReview = 0;
   const restore = taskTriageRestoration(() => { taskPresent = true; }, reason => {
-    restoredReview++;
-    if (reason === 'undo') reviewOpen = true;
+    restoreTaskReview(reason, () => restoredReview++, () => { reviewOpen = true; });
   });
   const request = deferred();
   const save = store.queue('Example decision', { duration: 60000, onUndo: restore.undo, onSubmit: () => request.promise, onError: restore.failure });

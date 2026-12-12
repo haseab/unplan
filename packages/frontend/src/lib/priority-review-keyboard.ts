@@ -7,6 +7,7 @@ type ReviewKeyboardActions = {
   submit: () => void;
   close: () => void;
   focusNext: (backward: boolean) => void;
+  focusInput: () => void;
 };
 
 export function handlePriorityReviewKeyDown(event: KeyboardEvent, actions: ReviewKeyboardActions) {
@@ -84,6 +85,14 @@ export function handlePriorityReviewKeyDown(event: KeyboardEvent, actions: Revie
     !(modifier && event.key === "Enter")
   )
     return;
+  if (
+    !modifier && !event.altKey && !event.shiftKey && !event.isComposing &&
+    (event.key === "ArrowUp" || event.key === "ArrowDown")
+  ) {
+    event.preventDefault();
+    actions.focusInput();
+    return;
+  }
   if (modifier && !event.altKey && !event.shiftKey && event.key === "Enter") {
     event.preventDefault();
     if (!event.repeat) actions.submit();

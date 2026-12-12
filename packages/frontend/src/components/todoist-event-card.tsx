@@ -2,6 +2,8 @@
 
 
 import * as React from "react";
+import { format } from "date-fns";
+import { useCalendarPresentation } from "./calendar-presentation.js";
 
 import { CalendarEventContent } from "./calendar-event-content.js";
 import { TodoistEventActions } from "./todoist-event-actions.js";
@@ -90,7 +92,10 @@ export function TodoistEventCard({
   const renameCancelRef = React.useRef(false);
 
   const displayedDuration = resizePreview ?? durationMinutes;
+  const { compactCards } = useCalendarPresentation();
   const renderedHeight = todoistEventRenderedHeight(displayedDuration, pixelsPerMinute);
+  const dueDate = task.due?.datetime ? new Date(task.due.datetime) : null;
+  const timeLabel = [dueDate && Number.isFinite(+dueDate) ? `Due ${format(dueDate, "h:mm a")}` : null, formatDuration(displayedDuration)].filter(Boolean).join(" · ");
   const density = eventVisualDensity(renderedHeight);
   const busy = pending || moving || saving;
   const style = {
@@ -142,7 +147,7 @@ export function TodoistEventCard({
   const controlsVisible = !editing && showActions;
   const eventHeight = editing
     ? Math.max(renderedHeight, renameFieldHeight + 4)
-    : controlsVisible
+    : controlsVisible && !compactCards
       ? Math.max(renderedHeight, 28)
       : renderedHeight;
 
@@ -195,7 +200,7 @@ export function TodoistEventCard({
     >
       <button
         ref={eventButtonRef}
-        aria-label={`${title}, ${formatDuration(displayedDuration)}`}
+        aria-label={`${title}, ${compactCards ? timeLabel : formatDuration(displayedDuration)}`}
         aria-busy={busy || undefined}
         aria-pressed={selected}
         className={`calendar-event todo-event-block event-density-${density} ${renderedHeight < 24 ? "event-compact" : ""} ${density === "time" ? "event-condensed" : ""} ${selected ? "event-selected" : ""}`}
@@ -301,7 +306,7 @@ export function TodoistEventCard({
         <CalendarEventContent
           density={density}
           detail={description}
-          metaLabel={density === "details" ? formatDuration(displayedDuration) : undefined}
+          metaLabel={!compactCards && density === "details" ? formatDuration(displayedDuration) : undefined}
           title={title}
         />
       </button>

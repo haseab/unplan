@@ -14,6 +14,7 @@ function press(key: string, options: Partial<KeyboardEvent> = {}, editing: boole
     submit: () => calls.push("submit"),
     close: () => calls.push("close"),
     focusNext: (backward) => calls.push(backward ? "previous" : "next"),
+    focusInput: () => calls.push("focus-input"),
   }));
   target.addEventListener("keydown", () => calls.push("background"));
   const event = Object.assign(new Event("keydown", { cancelable: true }), {
@@ -24,7 +25,7 @@ function press(key: string, options: Partial<KeyboardEvent> = {}, editing: boole
 }
 
 test("all navigation is isolated from background selection, including modifiers and repeats", () => {
-  for (const key of ["ArrowDown", "Home", "End", "PageUp", "PageDown"]) {
+  for (const key of ["Home", "End", "PageUp", "PageDown"]) {
     assert.deepEqual(press(key), { calls: [], prevented: true });
   }
   assert.deepEqual(press("ArrowLeft"), { calls: [], prevented: true });
@@ -51,15 +52,21 @@ test("modal retains Undo, submit, close and trapped Tab navigation", () => {
   assert.deepEqual(press("Tab", { shiftKey: true }), { calls: ["previous"], prevented: true });
 });
 
-test("Up stays isolated and never retriages a follow-up task", () => {
-  assert.deepEqual(press("ArrowUp"), { calls: [], prevented: true });
-  for (const options of [{ repeat: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) {
-    assert.deepEqual(press("ArrowUp", options), { calls: [], prevented: true });
+test("Up and Down focus the date field from the review and its controls", () => {
+  for (const key of ["ArrowUp", "ArrowDown"]) {
+    for (const target of [false, "button"] as const) {
+      assert.deepEqual(press(key, {}, target), { calls: ["focus-input"], prevented: true });
+      assert.deepEqual(press(key, {}, target, "", true, true), { calls: ["focus-input"], prevented: true });
+    }
+    assert.deepEqual(press(key, { repeat: true }), { calls: ["focus-input"], prevented: true });
+    for (const options of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }, { isComposing: true }]) {
+      assert.deepEqual(press(key, options), { calls: [], prevented: true });
+    }
   }
 });
 
 test("typing in the follow-up field preserves native editing and never resolves a card", () => {
-  for (const key of ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "Enter", "7"]) {
+  for (const key of ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "7"]) {
     assert.deepEqual(press(key, {}, true), { calls: [], prevented: false });
   }
   assert.deepEqual(press("z", { metaKey: true }, true), { calls: [], prevented: false });
@@ -113,7 +120,7 @@ test("Cmd/Ctrl Shift Left schedules the active task even while editing its follo
 });
 
 test("title editing keeps Enter, Escape and shortcuts inside the editor", () => {
-  for (const [key, options] of [["Enter", {}], ["Escape", {}], ["Backspace", { metaKey: true }], ["ArrowLeft", { metaKey: true }], ["ArrowLeft", { metaKey: true, shiftKey: true }], ["z", { metaKey: true }]] as const) {
+  for (const [key, options] of [["ArrowUp", {}], ["ArrowDown", {}], ["Enter", {}], ["Escape", {}], ["Backspace", { metaKey: true }], ["ArrowLeft", { metaKey: true }], ["ArrowLeft", { metaKey: true, shiftKey: true }], ["z", { metaKey: true }]] as const) {
     assert.deepEqual(press(key, options, "textarea"), { calls: ["background"], prevented: false });
   }
 });
