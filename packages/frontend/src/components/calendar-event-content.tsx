@@ -2,6 +2,7 @@
 
 
 import * as React from "react";
+import { useCalendarPresentation } from "./calendar-presentation.js";
 import type { CalendarEvent } from "../lib/calendar-types.js";
 import {
   eventContentLayout,
@@ -36,6 +37,7 @@ const measuredLineCount = (element: HTMLElement) => {
 
 export function CalendarEventContent(props: CalendarEventContentProps) {
   const { density } = props;
+  const { compactCards } = useCalendarPresentation();
   const titleRef = React.useRef<HTMLElement>(null);
   const [titleLineCount, setTitleLineCount] = React.useState(2);
   const measuredEvent = "event" in props ? props.event : null;
@@ -86,7 +88,7 @@ export function CalendarEventContent(props: CalendarEventContentProps) {
     <>
       <span className="event-primary-line">
         <strong ref={titleRef}>{event.title}</strong>
-        {layout.timeLabelKind !== "none" && (
+        {!compactCards && layout.timeLabelKind !== "none" && (
           <span className="event-time">
             {layout.timeLabelKind === "range"
               ? formatEventTime(event)

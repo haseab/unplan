@@ -1,5 +1,7 @@
 "use client";
 import { taskTriageRestoration, type TaskTriageRestore } from "../lib/task-triage-lifecycle.js";
+import { useFixedCalendarScroll } from "../hooks/use-fixed-calendar-scroll.js";
+import { CalendarPresentationContext, useCalendarPresentation, type CalendarPresentation } from "./calendar-presentation.js";
 import { useEventCalendarDefaults } from "../hooks/use-event-calendar-defaults.js";
 import { PriorityCalendarTriage } from "./priority-calendar-triage.js";
 import { priorityCalendarTriageTasks } from "../lib/priority-calendar-triage.js";
@@ -557,7 +559,21 @@ function ProductMark() {
   return <span className="product-mark" aria-hidden="true" />;
 }
 
-export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; taskTriage?: CalendarTaskTriage } = {}) {
+type CalendarAppProps = { demo?: boolean; taskTriage?: CalendarTaskTriage; presentation?: CalendarPresentation };
+const fullCalendar: CalendarPresentation = {};
+
+export function CalendarApp({ presentation = fullCalendar, ...props }: CalendarAppProps = {}) {
+  return (
+    <CalendarPresentationContext.Provider value={presentation}>
+      <CalendarView key={presentation.layout ?? "full"} {...props} />
+    </CalendarPresentationContext.Provider>
+  );
+}
+
+function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
+  const { layout, taskList } = useCalendarPresentation();
+  const daily = layout === "daily";
+  const calendarViewStart = daily ? startOfDay : startOfCalendarWeek;
   const router = useRouter();
   const [activeSelectionSurface, setActiveSelectionSurface] = React.useState<
     "calendar" | "sidebar"
@@ -573,7 +589,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     }
   }, []);
   const [weekStart, setWeekStart] = React.useState(() =>
-    startOfCalendarWeek(new Date()),
+    calendarViewStart(new Date()),
   );
   const [calendars, setCalendars] = React.useState<CalendarSource[]>(demoCalendars);
   const [events, setEvents] = React.useState<CalendarEvent[]>(() => makeDemoEvents());
@@ -622,7 +638,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     () => new Set(actionToastSync.pausedResourceIds),
     [actionToastSync.pausedResourceIds],
   );
-  const [sidebarOpen, setSidebarOpen] = React.useState(true);
+  const [sidebarOpen, setSidebarOpen] = React.useState(!daily);
   React.useEffect(() => {
     const selector = frontendHost().rootSelector;
     const root = selector ? document.querySelector(selector) : null;
@@ -768,7 +784,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     chooseRecurringScope,
     request: recurringDelete,
   } = useRecurringDeleteConfirmation();
-  const { dayCount, setDayCount } = useDayCount();
+  const { dayCount, setDayCount, maxDays } = useDayCount(now);
 
   const gridRef = React.useRef<HTMLDivElement>(null);
   const dateCommandInputRef = React.useRef<HTMLInputElement>(null);
@@ -1009,6 +1025,8 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     () => getWeekDays(weekStart, dayCount),
     [dayCount, weekStart],
   );
+  // Host layout is fixed for this mounted application. Each layout owns one scroll engine.
+  const useCalendarScroll = daily ? useFixedCalendarScroll : useInfiniteCalendarScroll;
   const {
     animateCalendarPosition,
     animateDateNavigation,
@@ -1019,7 +1037,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     renderStart,
     renderedDayCount,
     renderedDays,
-  } = useInfiniteCalendarScroll({
+  } = useCalendarScroll({
     dayCount,
     scrollRef,
     setViewStart: setWeekStart,
@@ -1116,6 +1134,12 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     [extractionProject?.id, todoistBucketProjectIds, todoistTasks],
   );
   const { groupParents: taskGroupParents } = useTodoistGroupPreferences();
+  const selectedTasks = React.useMemo(
+    () => taskList?.select?.(visibleTodoistTasks, taskGroupParents, now),
+    [taskList, visibleTodoistTasks, taskGroupParents, now],
+  );
+  const sidebarTasks = selectedTasks?.tasks ?? visibleTodoistTasks;
+  const sidebarGroups = selectedTasks?.groups ?? todoistCustomGroups;
   const ungroupedTodoistTasks = React.useMemo(
     () => orderTaskTriageTasks(visibleTodoistTasks.filter((task) => isNormalTaskTriageTask(task, taskGroupParents, now))),
     [visibleTodoistTasks, taskGroupParents, now],
@@ -1236,7 +1260,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
       scheduledFollowUpOccurrences.current.add(occurrence);
       setEvents((current) => [...current, event]);
       setVisibleCalendars((current) => new Set(current).add(calendar.id));
-      setWeekStart(startOfCalendarWeek(new Date()));
+      setWeekStart(calendarViewStart(new Date()));
     }
     await followUps.advance(current);
     scheduledFollowUpOccurrences.current.delete(occurrence);
@@ -1427,7 +1451,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
   }, [persistCalendarPosition]);
 
   const changeDayCount = React.useCallback((nextDayCount: number) => {
-    const normalized = normalizeDayCount(nextDayCount);
+    const normalized = normalizeDayCount(nextDayCount, maxDays);
     const current = currentCalendarPositionRef.current;
     if (normalized === current.dayCount) return;
     currentCalendarPositionRef.current = {
@@ -1440,7 +1464,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
       viewStart: current.weekStart.toISOString(),
     });
     setDayCount(normalized);
-  }, [commitCalendarPosition, setDayCount]);
+  }, [commitCalendarPosition, setDayCount, maxDays]);
 
   React.useEffect(() => {
     if (applyingPositionHistoryRef.current) return;
@@ -3059,7 +3083,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
         };
         const copyStart = parseISO(copies[0].start);
         if (!renderedDays.some((day) => isSameDay(day, copyStart))) {
-          setWeekStart(startOfCalendarWeek(copyStart));
+          setWeekStart(calendarViewStart(copyStart));
         }
       }
     }
@@ -3160,7 +3184,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
         submittingMessage: "Creating duplicated events…",
       },
     );
-  }, [activeSelectionSurface, chooseGuestNotifications, clearPendingEventCreation, confirmBulkAction, registerPendingEventCreation, renderedDays, selected, toastDuration]);
+  }, [activeSelectionSurface, calendarViewStart, chooseGuestNotifications, clearPendingEventCreation, confirmBulkAction, registerPendingEventCreation, renderedDays, selected, toastDuration]);
 
   const deleteEvents = React.useCallback(async (
     source: CalendarEvent[],
@@ -3334,7 +3358,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     );
   }, [cancelPendingEventCreations, chooseGuestNotifications, chooseRecurringDeleteScope, confirmBulkAction, selected, toastDuration]);
 
-  const deleteTodoistTasks = React.useCallback(async (source: TodoistTask[], onRestore?: () => void) => {
+  const deleteTodoistTasks = React.useCallback(async (source: TodoistTask[], onRestore?: TaskTriageRestore) => {
     if (!source.length) return false;
     const confirmed = await confirmBulkAction({
       action: "delete",
@@ -3364,7 +3388,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
         duration: toastDuration,
         onUndo: () => {
           restoreTasks(deleted);
-          onRestore?.();
+          onRestore?.("undo");
         },
         onSubmit: async (reportProgress) => {
           const { failed } = await runMutationBatch(
@@ -3376,7 +3400,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
 
           const failedIds = new Set(failed.map(({ item }) => item.id));
           restoreTasks(deleted.filter(({ task }) => failedIds.has(task.id)));
-          onRestore?.();
+          onRestore?.("failure");
           throw new Error(
             `${failed.length} ${failed.length === 1 ? "task" : "tasks"} could not be deleted`,
           );
@@ -4255,7 +4279,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
         event.preventDefault();
         requestCalendarRefresh();
       } else if (!modifier && event.key.toLowerCase() === "t") {
-        setWeekStart(startOfCalendarWeek(new Date()));
+        setWeekStart(calendarViewStart(new Date()));
       } else if (!modifier && event.key.toLowerCase() === "j") {
         navigateDays(dayCount);
       } else if (!modifier && event.key.toLowerCase() === "k") {
@@ -4268,7 +4292,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     };
     addScopedKeyListener(window, handleKeyDown);
     return () => removeScopedKeyListener(window, handleKeyDown);
-  }, [activeSelectionSurface, cancelActiveInteraction, cancelSelectedPendingEventCreation, cancelVisibleEventFinder, changeDayCount, clearEventSelection, closeDateCommand, copySelection, createKeyboardEvent, creationDraft, dayCount, deleteEvents, dismissCreationDraft, duplicateEvents, eventNavigationRepeat, extractedTasks.length, focusCalendarSurface, focusRenderedEvent, focusSidebarSurface, google.connected, navigateBetweenEvents, navigateDays, openDateCommand, openEventSearch, openVisibleEventFinder, requestCalendarRefresh, rightSidebarTab, selected, setEventSearchOpen, showDateCommandDialog, showEventSearch, showSettings, showShortcuts, showVisibleEventFinder, refreshing, startTaskTriage, ungroupedTodoistTasks.length]);
+  }, [activeSelectionSurface, calendarViewStart, cancelActiveInteraction, cancelSelectedPendingEventCreation, cancelVisibleEventFinder, changeDayCount, clearEventSelection, closeDateCommand, copySelection, createKeyboardEvent, creationDraft, dayCount, deleteEvents, dismissCreationDraft, duplicateEvents, eventNavigationRepeat, extractedTasks.length, focusCalendarSurface, focusRenderedEvent, focusSidebarSurface, google.connected, navigateBetweenEvents, navigateDays, openDateCommand, openEventSearch, openVisibleEventFinder, requestCalendarRefresh, rightSidebarTab, selected, setEventSearchOpen, showDateCommandDialog, showEventSearch, showSettings, showShortcuts, showVisibleEventFinder, refreshing, startTaskTriage, ungroupedTodoistTasks.length]);
 
   const toggleCalendar = (calendarId: string) => {
     const calendar = calendars.find((candidate) => candidate.id === calendarId);
@@ -4417,7 +4441,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     setVisibleCalendars((current) => new Set(current).add(calendar.id));
     setSelected(new Set([temporaryId]));
     if (!renderedDays.some((day) => isSameDay(day, requestedDraft.start))) {
-      setWeekStart(startOfCalendarWeek(requestedDraft.start));
+      setWeekStart(calendarViewStart(requestedDraft.start));
     }
     dismissCreationDraft();
 
@@ -4878,7 +4902,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           selectionAnchorRef.current = eventKey;
           setSelected(new Set([scheduled.id]));
           if (!renderedDays.some((day) => isSameDay(day, start))) {
-            setWeekStart(startOfCalendarWeek(start));
+            setWeekStart(calendarViewStart(start));
           }
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Task could not be scheduled");
@@ -4915,7 +4939,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
     };
     addScopedKeyListener(document, handleCrossSurfaceMove, true);
     return () => removeScopedKeyListener(document, handleCrossSurfaceMove, true);
-  }, [activeSelectionSurface, moveCalendarEventsToTaskFolder, renderedDays, renderedEventElements, scheduleTodoistTaskAtPresent, selected, visibleTodoistTasks]);
+  }, [activeSelectionSurface, calendarViewStart, moveCalendarEventsToTaskFolder, renderedDays, renderedEventElements, scheduleTodoistTaskAtPresent, selected, visibleTodoistTasks]);
 
   React.useLayoutEffect(() => {
     const pending = pendingKeyboardScheduledEventRef.current;
@@ -5574,7 +5598,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           };
           const movedStart = parseISO(movedAnchor.start);
           if (!renderedDays.some((day) => isSameDay(day, movedStart))) {
-            setWeekStart(startOfCalendarWeek(movedStart));
+            setWeekStart(calendarViewStart(movedStart));
           }
         }
       }
@@ -5601,7 +5625,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
             eventKey: calendarEventKey(resizedAnchor.calendarId, resizedAnchor.id),
           };
           if (!renderedDays.some((day) => isSameDay(day, segmentDate))) {
-            setWeekStart(startOfCalendarWeek(segmentDate));
+            setWeekStart(calendarViewStart(segmentDate));
           }
         }
       }
@@ -5683,7 +5707,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
       window.removeEventListener("keyup", handleKeyboardMoveKeyUp);
       window.removeEventListener("blur", stopOnWindowBlur);
     };
-  }, [activeSelectionSurface, chooseGuestNotifications, finishOperation, persistMovedEvents, renderedDays, selected, toastDuration, updateEventDetails]);
+  }, [activeSelectionSurface, calendarViewStart, chooseGuestNotifications, finishOperation, persistMovedEvents, renderedDays, selected, toastDuration, updateEventDetails]);
 
   const updateSidebarTodoistTask = React.useCallback(async (
     task: TodoistTask,
@@ -5990,7 +6014,9 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
   );
   return (
     <main
-      className="calendar-shell"
+      className={`calendar-shell${daily ? " calendar-shell-daily" : ""}`}
+      data-daily-days={daily ? dayCount : undefined}
+      style={daily ? { "--daily-day-count": dayCount } as React.CSSProperties : undefined}
       data-active-selection-surface={activeSelectionSurface}
       data-calendar-multi-selection={selected.size > 1 ? "true" : undefined}
       data-selection-navigation={navigationActive ? "true" : undefined}
@@ -6086,7 +6112,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           <div className="topbar-right">
             <button className="topbar-search-button" onClick={openEventSearch} aria-label="Search all events and tasks"><Search size={14} /><span>Search</span><kbd>⌘ K</kbd></button>
             <button className="icon-button" onClick={requestCalendarRefresh} aria-label="Refresh" disabled={!google.connected}><RefreshCw size={15} /></button>
-            <DayCountPicker dayCount={dayCount} onChange={changeDayCount} />
+            <DayCountPicker dayCount={dayCount} maxDays={maxDays} onChange={changeDayCount} />
             <button className="icon-button" onClick={() => setShowShortcuts(true)} aria-label="Keyboard shortcuts"><CircleHelp size={16} /></button>
           </div>
         </header>
@@ -6097,7 +6123,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
             const scheduled = scheduleTodoistTaskAtPresent(task, restore);
             const start = new Date(scheduled.start);
             if (!renderedDays.some((day) => isSameDay(day, start))) {
-              setWeekStart(startOfCalendarWeek(start));
+              setWeekStart(calendarViewStart(start));
             }
             pendingKeyboardScheduledEventRef.current = {
               eventId: scheduled.id,
@@ -6121,7 +6147,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
           <div className="calendar-canvas" style={calendarCanvasStyle}>
             <div className="calendar-header">
               <div className="timezone-cell">PDT</div>
-              <div className="day-headings" style={{ gridTemplateColumns: `repeat(${renderedDayCount}, minmax(110px, 1fr))` }}>
+              <div className="day-headings" style={{ gridTemplateColumns: `repeat(${renderedDayCount}, minmax(${daily ? 0 : 110}px, 1fr))` }}>
               {renderedDays.map((day) => {
                 const isToday = isSameDay(day, now);
                 return <button key={day.toISOString()} className={isToday ? "day-today" : ""}><span>{format(day, "EEE")}</span><strong>{format(day, "d")}</strong></button>;
@@ -6821,7 +6847,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
       <RightSidebar
         activeTab={rightSidebarTab}
         eventCount={selectedEvents.length}
-        todoCount={visibleTodoistTasks.length}
+        todoCount={sidebarTasks.length}
         onTabChange={(tab) => {
           setSelectedEventTitleFocusMode(tab === "events" ? "caret-end" : null);
           setRightSidebarTab(tab);
@@ -6832,7 +6858,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
             calendarDropProjection={calendarTaskDropProjection}
             calendars={calendars}
             connected={todoistConnected}
-            customGroups={todoistCustomGroups}
+            customGroups={sidebarGroups}
             error={todoistError || followUps.error}
             focusTaskId={pendingTodoistFocusTaskId}
             loading={todoistLoading}
@@ -6856,7 +6882,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
               return next;
             })}
             onCreateTask={(title) => void createSidebarTodoistTask({
-              content: todoistContentFromTaskTitle(title, TODOIST_ROOT_GROUP),
+              content: todoistContentFromTaskTitle(title, taskList?.defaultGroup ?? TODOIST_ROOT_GROUP),
             })}
             onDeleteTasks={deleteTodoistTasks}
             onDuplicateTask={duplicateSidebarTodoistTask}
@@ -7054,7 +7080,7 @@ export function CalendarApp({ demo = false, taskTriage }: { demo?: boolean; task
             )}
             onSelectionChange={setSelectedTodoistTaskIds}
             pixelsPerMinute={pixelsPerMinute}
-            tasks={visibleTodoistTasks}
+            tasks={sidebarTasks}
             scheduledFollowUpCount={followUps.items.length}
             onManageFollowUps={() => { setShowFollowUpManager(true); void followUps.refresh().catch(() => undefined); }}
             followUpCount={followUps.due.length}

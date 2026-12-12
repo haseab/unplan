@@ -168,6 +168,13 @@ export function PriorityTaskReview({
         undo: triggerToastUndo,
         submit: triggerToastSubmit,
         close: onClose,
+        focusInput: () => {
+          if (!titleBusy) {
+            reviewRef.current
+              ?.querySelector<HTMLInputElement>("#priority-review-date")
+              ?.focus({ preventScroll: true });
+          }
+        },
         focusNext: (backward) => {
           if (titleBusy || departure || event.repeat) return;
           if (backward) onPrevious();

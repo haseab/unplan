@@ -1,6 +1,7 @@
 "use client";
 
 
+import { useCalendarPresentation } from "./calendar-presentation.js";
 import { CalendarDays, Layers3 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -21,6 +22,7 @@ export function RightSidebar({
   onTabChange,
   todoCount,
 }: RightSidebarProps) {
+  const { taskList } = useCalendarPresentation();
   return (
     <aside
       className="right-sidebar"
@@ -40,7 +42,7 @@ export function RightSidebar({
             aria-selected={activeTab === "todos"}
             onClick={() => onTabChange("todos")}
           >
-            <Layers3 size={15} /> Event Tasks <span>{todoCount}</span>
+            <Layers3 size={15} /> {taskList?.tabLabel ?? "Event Tasks"} <span>{todoCount}</span>
           </button>
           <button
             className={activeTab === "events" ? "right-sidebar-tab-active" : ""}

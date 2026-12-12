@@ -3,6 +3,7 @@
 import { frontendStorage } from "../runtime.js";
 
 
+import { useCalendarPresentation } from "../components/calendar-presentation.js";
 import * as React from "react";
 import {
   parseTaskFolderActivity,
@@ -66,6 +67,8 @@ const writeStoredParents = (parents: Record<string, string | null>) => {
 };
 
 export function useTodoistGroupPreferences() {
+  const collapsedStorageKey = useCalendarPresentation().taskList?.layout === "continuous"
+    ? "unplan:daily-collapsed-task-groups" : TODOIST_COLLAPSED_GROUPS_STORAGE_KEY;
   const [collapsedGroups, setCollapsedGroups] = React.useState<Set<string>>(
     () => new Set(),
   );
@@ -76,11 +79,11 @@ export function useTodoistGroupPreferences() {
   React.useEffect(() => {
     // Restore browser-only preferences after the matching server/client render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCollapsedGroups(new Set(readStoredNames(TODOIST_COLLAPSED_GROUPS_STORAGE_KEY)));
+    setCollapsedGroups(new Set(readStoredNames(collapsedStorageKey)));
     setGroupOrder(readStoredNames(TODOIST_GROUP_ORDER_STORAGE_KEY));
     setGroupParents(readStoredParents());
     setFolderActivity(readActivity());
-  }, []);
+  }, [collapsedStorageKey]);
 
   React.useEffect(() => {
     const reload = () => {
@@ -111,30 +114,30 @@ export function useTodoistGroupPreferences() {
       const next = new Set(current);
       if (next.has(group)) next.delete(group);
       else next.add(group);
-      writeStoredNames(TODOIST_COLLAPSED_GROUPS_STORAGE_KEY, next);
+      writeStoredNames(collapsedStorageKey, next);
       return next;
     });
-  }, []);
+  }, [collapsedStorageKey]);
 
   const expandGroup = React.useCallback((group: string) => {
     setCollapsedGroups((current) => {
       if (!current.has(group)) return current;
       const next = new Set(current);
       next.delete(group);
-      writeStoredNames(TODOIST_COLLAPSED_GROUPS_STORAGE_KEY, next);
+      writeStoredNames(collapsedStorageKey, next);
       return next;
     });
-  }, []);
+  }, [collapsedStorageKey]);
 
   const collapseGroup = React.useCallback((group: string) => {
     setCollapsedGroups((current) => {
       if (current.has(group)) return current;
       const next = new Set(current);
       next.add(group);
-      writeStoredNames(TODOIST_COLLAPSED_GROUPS_STORAGE_KEY, next);
+      writeStoredNames(collapsedStorageKey, next);
       return next;
     });
-  }, []);
+  }, [collapsedStorageKey]);
 
   const saveGroupOrder = React.useCallback((orderedGroups: string[]) => {
     console.debug("[BUG:FOLDER-REORDER]", "preferences:save-order", {
@@ -169,7 +172,7 @@ export function useTodoistGroupPreferences() {
       const next = new Set(current);
       next.delete(group);
       next.add(nextGroup);
-      writeStoredNames(TODOIST_COLLAPSED_GROUPS_STORAGE_KEY, next);
+      writeStoredNames(collapsedStorageKey, next);
       return next;
     });
     setGroupOrder((current) => {
@@ -185,7 +188,7 @@ export function useTodoistGroupPreferences() {
       writeStoredParents(next);
       return next;
     });
-  }, []);
+  }, [collapsedStorageKey]);
 
   const removeGroupPreferences = React.useCallback((group: string) => {
     const activity = readActivity();
@@ -196,7 +199,7 @@ export function useTodoistGroupPreferences() {
       if (!current.has(group)) return current;
       const next = new Set(current);
       next.delete(group);
-      writeStoredNames(TODOIST_COLLAPSED_GROUPS_STORAGE_KEY, next);
+      writeStoredNames(collapsedStorageKey, next);
       return next;
     });
     setGroupOrder((current) => {
@@ -214,7 +217,7 @@ export function useTodoistGroupPreferences() {
       writeStoredParents(next);
       return next;
     });
-  }, []);
+  }, [collapsedStorageKey]);
 
   return {
     folderActivity,

@@ -47,6 +47,7 @@ import {
 export type { TaskTriageMode } from "../lib/task-triage.js";
 
 type TaskTriageDialogProps = {
+  presentation?: "modal" | "workspace";
   embedded?: boolean;
   folderPreferences?: ReturnType<typeof readTodoistFolderPreferences>;
   calendars: CalendarSource[];
@@ -316,7 +317,8 @@ function NormalTaskReview({
 }
 
 export function TaskTriageDialog({
-  embedded = false,
+  presentation,
+  embedded: legacyEmbedded = false,
   folderPreferences: suppliedPreferences,
   calendars,
   tasks,
@@ -344,6 +346,7 @@ export function TaskTriageDialog({
   returningTask,
   ungroupedTasks,
 }: TaskTriageDialogProps) {
+  const embedded = presentation ? presentation === "workspace" : legacyEmbedded;
   const [resolving, setResolving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [folderQuery, setFolderQuery] = React.useState("");
