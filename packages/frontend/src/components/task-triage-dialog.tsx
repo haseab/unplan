@@ -403,7 +403,8 @@ export function TaskTriageDialog({
   React.useEffect(() => {
     if (!open || phase !== "normal" || !currentTask || (embedded && !hadReviewFocus)) return;
     const frame = window.requestAnimationFrame(() => {
-      // A sidebar focus change after render must win over this deferred focus.
+      // Respect an edit started before this frame or a move back to the sidebar.
+      if (document.activeElement?.matches("[data-task-triage-title]")) return;
       if (
         document.activeElement === document.body ||
         reviewRef.current?.contains(document.activeElement)
@@ -411,10 +412,11 @@ export function TaskTriageDialog({
         searchInputRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(frame);
+    // Polling can replace the task object without changing the keyed editor.
     // Ownership is sampled before the keyed editor is replaced. A subsequent
     // render must not cancel the focus restoration queued for that replacement.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTask, open, phase, embedded]);
+  }, [currentTask?.id, open, phase, embedded]);
 
   React.useEffect(() => {
     if (!returningTask || (phase !== "priority" && returningTask.id !== currentTask?.id)) return;
