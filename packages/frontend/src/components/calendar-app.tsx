@@ -4050,8 +4050,6 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         event.preventDefault();
         if (event.key === "ArrowDown") {
           focusCalendarSurface();
-        } else if (rightSidebarTab === "events" && selected.size) {
-          frontendDocument.querySelector<HTMLElement>(".event-sidebar-panel")?.focus({ preventScroll: true });
         } else if (rightSidebarTab === "todos") {
           focusSidebarSurface();
         } else {
