@@ -261,7 +261,6 @@ export function TodoistEventCard({
           if (moveDirection && event.altKey && !event.shiftKey && !modifier) {
             event.preventDefault();
             event.stopPropagation();
-            onActivate();
             onMove(moveDirection);
             return;
           }

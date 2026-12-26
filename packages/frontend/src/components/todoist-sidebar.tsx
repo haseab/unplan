@@ -45,12 +45,11 @@ import {
   updateListSelection,
 } from "../lib/list-selection.js";
 import {
-  moveTask,
+  moveSelectedTaskIds,
   sidebarFolderNavigationId,
   sidebarNavigationItems,
   sidebarTaskNavigationId,
   sidebarTriageNavigationItems,
-  taskMoveIndex,
 } from "../lib/task-sidebar-order.js";
 import {
   reorderTodoistTaskIds,
@@ -607,31 +606,20 @@ export function TodoistSidebar({
     task: TodoistTask,
     direction: -1 | 1,
   ) => {
-    const groupTasks = taskGroups.find(([, items]) =>
-      items.some(({ task: candidate }) => candidate.id === task.id)
-    )?.[1].map(({ task: candidate }) => candidate) ?? [];
-    const currentIndex = groupTasks.findIndex(({ id }) => id === task.id);
-    const nextIndex = taskMoveIndex(
-      currentIndex,
-      groupTasks.length,
-      direction,
-    );
-    if (nextIndex === currentIndex) return;
-
-    const reorderedGroupTasks = moveTask(groupTasks, currentIndex, nextIndex);
-    const groupTaskIds = new Set(groupTasks.map(({ id }) => id));
-    let groupIndex = 0;
-    const displayedTaskIds = taskGroups.flatMap(([, items]) =>
-      items.map(({ task: candidate }) => candidate.id)
-    );
-    const orderedTaskIds = displayedTaskIds.map((taskId) => groupTaskIds.has(taskId)
-        ? reorderedGroupTasks[groupIndex++]!.id
-        : taskId);
+    const movingIds = selectedTaskIds.has(task.id) ? selectedTaskIds : new Set([task.id]);
+    if (!selectedTaskIds.has(task.id)) activateTask(task.id);
+    const displayedTaskIds: string[] = [];
+    const orderedTaskIds = taskGroups.flatMap(([group, items]) => {
+      const ids = items.map(({ task }) => task.id);
+      displayedTaskIds.push(...ids);
+      return collapsedGroups.has(group) ? ids : moveSelectedTaskIds(ids, movingIds, direction);
+    });
+    if (orderedTaskIds.every((id, index) => id === displayedTaskIds[index])) return;
     pendingKeyboardRevealRef.current = { align: "nearest", taskId: task.id };
     onQueueTaskKeyboardMove(task, null, orderedTaskIds, displayedTaskIds, () => {
       pendingKeyboardRevealRef.current = { align: "nearest", taskId: task.id };
     });
-  }, [onQueueTaskKeyboardMove, taskGroups]);
+  }, [activateTask, collapsedGroups, onQueueTaskKeyboardMove, selectedTaskIds, taskGroups]);
 
   const deleteSidebarTasks = React.useCallback((tasksToDelete: TodoistTask[]) => {
     if (!tasksToDelete.length) return Promise.resolve();

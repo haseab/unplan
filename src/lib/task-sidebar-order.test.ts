@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  moveTask,
+  moveSelectedTaskIds,
   sidebarFocusFallbackNavigationId,
   sidebarNavigationItems,
   sidebarTriageNavigationItems,
-  taskMoveIndex,
 } from "./task-sidebar-order";
 
 test("focuses the first task in the most recently opened folder", () => {
@@ -35,9 +34,28 @@ test("focus fallback uses an empty open folder, then the first closed folder", (
 });
 
 test("moves a task one position and stops at list boundaries", () => {
-  assert.deepEqual(moveTask(["a", "b", "c"], 1, taskMoveIndex(1, 3, -1)), ["b", "a", "c"]);
-  assert.equal(taskMoveIndex(0, 3, -1), 0);
-  assert.equal(taskMoveIndex(2, 3, 1), 2);
+  const ids = ["a", "b", "c"];
+  assert.deepEqual(moveSelectedTaskIds(ids, new Set(["b"]), -1), ["b", "a", "c"]);
+  assert.deepEqual(moveSelectedTaskIds(ids, new Set(["a"]), -1), ids);
+  assert.deepEqual(moveSelectedTaskIds(ids, new Set(["c"]), 1), ids);
+});
+
+test("moves selected rows together on repeated presses without changing selection", () => {
+  const ids = ["a", "b", "c", "d", "e"];
+  const selection = new Set(["c", "b"]);
+  const down = moveSelectedTaskIds(ids, selection, 1);
+  assert.deepEqual(down, ["a", "d", "b", "c", "e"]);
+  assert.deepEqual(moveSelectedTaskIds(down, selection, 1), ["a", "d", "e", "b", "c"]);
+  assert.deepEqual(moveSelectedTaskIds(down, selection, -1), ids);
+  assert.deepEqual([...selection], ["c", "b"]);
+});
+
+test("separate runs move independently up to the folder boundary", () => {
+  const ids = ["a", "b", "c", "d", "e"];
+  const selection = new Set(["a", "c", "e"]);
+  assert.deepEqual(moveSelectedTaskIds(ids, selection, 1), ["b", "a", "d", "c", "e"]);
+  assert.deepEqual(moveSelectedTaskIds(ids, selection, -1), ["a", "c", "b", "e", "d"]);
+  assert.deepEqual(moveSelectedTaskIds(ids, new Set(ids), 1), ids);
 });
 
 test("orders visible triage actions before the folder navigation", () => {

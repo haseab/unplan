@@ -1,31 +1,19 @@
-export const taskMoveIndex = (
-  currentIndex: number,
-  taskCount: number,
+export function moveSelectedTaskIds(
+  ids: readonly string[],
+  selected: ReadonlySet<string>,
   direction: -1 | 1,
-) => {
-  if (taskCount <= 0 || currentIndex < 0 || currentIndex >= taskCount) {
-    return currentIndex;
+) {
+  // Walk from the leading edge so each selected run crosses one unselected row.
+  const next = [...ids];
+  const start = direction === 1 ? next.length - 2 : 1;
+  for (let i = start; i >= 0 && i < next.length; i -= direction) {
+    const neighbor = i + direction;
+    if (selected.has(next[i]) && !selected.has(next[neighbor])) {
+      [next[i], next[neighbor]] = [next[neighbor], next[i]];
+    }
   }
-  return Math.max(0, Math.min(taskCount - 1, currentIndex + direction));
-};
-
-export const moveTask = <Task>(
-  tasks: Task[],
-  currentIndex: number,
-  nextIndex: number,
-) => {
-  if (
-    currentIndex === nextIndex
-    || currentIndex < 0
-    || nextIndex < 0
-    || currentIndex >= tasks.length
-    || nextIndex >= tasks.length
-  ) return tasks;
-  const next = [...tasks];
-  const [task] = next.splice(currentIndex, 1);
-  next.splice(nextIndex, 0, task);
   return next;
-};
+}
 
 export type SidebarNavigationItem = {
   id: string;
