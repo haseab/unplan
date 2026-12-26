@@ -34,7 +34,10 @@ export function useListMarqueeSelection({
   const activeRef = React.useRef<ActiveListMarquee | null>(null);
 
   React.useEffect(() => {
+    let focusTarget: HTMLElement | undefined;
     const finish = () => {
+      focusTarget?.focus({ preventScroll: true });
+      focusTarget = undefined;
       activeRef.current = null;
       setMarquee(null);
     };
@@ -73,11 +76,14 @@ export function useListMarqueeSelection({
         right: Math.max(next.x1, next.x2),
         top: Math.min(next.y1, next.y2),
       });
+      const edgeId = [...hits].at(next.y2 >= next.y1 ? -1 : 0);
+      focusTarget = elements.find(element => element.getAttribute(itemAttribute) === edgeId);
       onSelectionChange(addMarqueeSelection(next.baseSelection, hits));
     };
     const handlePointerCancel = () => {
       const active = activeRef.current;
       if (active) onSelectionChange(new Set(active.baseSelection));
+      focusTarget = undefined;
       finish();
     };
 
