@@ -20,11 +20,13 @@ export function useTaskRefreshSync({ token, refreshTasks }: {
       finally { running = false; }
     };
     const visible = () => { if (document.visibilityState === "visible") void refresh(); };
+    window.addEventListener("online", visible);
     window.addEventListener("focus", visible);
     document.addEventListener("visibilitychange", visible);
     const timer = window.setInterval(visible, 60_000);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("online", visible);
       window.removeEventListener("focus", visible);
       document.removeEventListener("visibilitychange", visible);
     };

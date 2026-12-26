@@ -1,4 +1,5 @@
 "use client";
+import { taskCache, taskCacheScope } from "../lib/task-browser-cache.js";
 import { useFrontendLifetimeCleanup } from "../lifetime.js";
 import { frontendHost } from "../runtime.js";
 
@@ -100,6 +101,7 @@ export function useTodoist({
   const [bucketProjectIds, setBucketProjectIds] = React.useState<string[]>([]);
   const [bucketSelectionRequest, setBucketSelectionRequest] =
     React.useState<TodoistBucketSelectionRequest | null>(null);
+  const [showingSnapshot, setShowingSnapshot] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const taskRefreshRef = React.useRef<{ token: string; promise: Promise<TodoistTask[]> } | null>(null);
@@ -260,6 +262,27 @@ export function useTodoist({
     const loadVersion = ++taskLoadVersionRef.current;
     setLoading(true);
     setError(null);
+    const started = Date.now();
+    const scope = taskCacheScope(activeToken);
+    let settled = false;
+    if (activeToken === token && !projectsRef.current.length && tasksRef.current.every(isLocalTask)) {
+      void scope.then(taskCache.read).then((cached) => {
+        if (!cached || settled || controller.signal.aborted || loadVersion !== taskLoadVersionRef.current
+          || !tasksRef.current.every(isLocalTask) || hasProtectedPendingMutation()
+          || frontendStorage.getItem(TODOIST_TOKEN_STORAGE_KEY)?.trim() !== activeToken
+          || cached.preferredProjectId !== (frontendStorage.getItem(TODOIST_PROJECT_STORAGE_KEY) ?? "")
+          || cached.preferredSectionId !== (frontendStorage.getItem(TODOIST_SECTION_STORAGE_KEY) ?? "")
+          || JSON.stringify(cached.bucketIds) !== JSON.stringify(parseTodoistBucketProjectIds(
+            frontendStorage.getItem(TODOIST_BUCKET_PROJECT_IDS_STORAGE_KEY)))) return;
+        const visible = withoutLocalMigrationDuplicates([...tasksRef.current, ...cached.tasks]);
+        tasksRef.current = visible;
+        setTasks(visible);
+        setProjects(cached.projects);
+        setSections(cached.sections);
+        setBucketProjectIds(cached.bucketIds);
+        setShowingSnapshot(true);
+      }).catch(() => undefined);
+    }
     try {
       const destinations = await loadTodoistDestinations(activeToken, controller.signal);
       const storedProjectId = frontendStorage.getItem(TODOIST_PROJECT_STORAGE_KEY) ?? "";
@@ -287,6 +310,15 @@ export function useTodoist({
         loadVersion !== taskLoadVersionRef.current
         || hasProtectedPendingMutation()
       ) return nextTasks;
+      settled = true;
+      setShowingSnapshot(false);
+      void scope.then(key => {
+        if (loadVersion === taskLoadVersionRef.current && !controller.signal.aborted)
+          return taskCache.write(key, {
+            tasks: nextTasks, projects: destinations.projects, sections: destinations.sections,
+            bucketIds: nextBucketProjectIds, preferredProjectId: nextProjectId, preferredSectionId: nextSectionId,
+          }, started);
+      });
       const localTasks = tasksRef.current.filter(isLocalTask);
       const optimisticTasks = tasksRef.current.filter(
         (task) => task.optimistic && nextBucketProjectIds.includes(task.projectId),
@@ -314,6 +346,18 @@ export function useTodoist({
     } catch (caught) {
       if (loadVersion !== taskLoadVersionRef.current) return [];
       if (caught instanceof DOMException && caught.name === "AbortError") return [];
+      if ([401, 403].includes(todoistOrderErrorStatus(caught))) {
+        settled = true;
+        void scope.then(taskCache.remove);
+        if (activeToken === token) {
+          setShowingSnapshot(false);
+          tasksRef.current = tasksRef.current.filter(isLocalTask);
+          setTasks(tasksRef.current);
+          setProjects([]);
+          setSections([]);
+          setBucketProjectIds([]);
+        }
+      }
       const message = caught instanceof Error ? caught.message : "Todoist could not be loaded";
       setError(message);
       throw caught;
@@ -405,6 +449,8 @@ export function useTodoist({
   }, [refresh]);
 
   const disconnect = React.useCallback(() => {
+    void taskCacheScope(token).then(taskCache.remove);
+    setShowingSnapshot(false);
     invalidateTodoistDestinations(token);
     taskLoadVersionRef.current += 1;
     taskLoadControllerRef.current?.abort();
@@ -653,7 +699,7 @@ export function useTodoist({
     setError("Some older tasks are not synced to Todoist yet. They are kept safely in this browser and will retry.");
   }, []);
   useLocalTaskMigration({
-    ready: Boolean(token) && !loading && projects.length > 0,
+    ready: Boolean(token) && !loading && !showingSnapshot && projects.length > 0,
     tasks,
     migrate: migrateLocalTask,
     onError: localMigrationError,
@@ -970,7 +1016,7 @@ export function useTodoist({
     disconnect,
     error,
     insertLocalTaskAt,
-    loading,
+    loading: loading && !showingSnapshot,
     preferredProjectId,
     preferredSectionId,
     projects,
