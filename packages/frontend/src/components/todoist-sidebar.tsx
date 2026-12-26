@@ -816,7 +816,8 @@ export function TodoistSidebar({
       const taskId = element.dataset.taskShellId;
       if (!taskId) return;
       (element.getAnimations?.() ?? []).forEach((animation) => animation.cancel());
-      const top = element.getBoundingClientRect().top;
+      // In the continuous list, scrolling should not animate unchanged rows.
+      const top = element.getBoundingClientRect().top + (continuous ? container.scrollTop : 0);
       nextPositions.set(taskId, top);
       const previousTop = taskPositionsRef.current.get(taskId);
       if (reduceMotion || skipAnimation || previousTop === undefined || typeof element.animate !== "function") return;
@@ -888,7 +889,7 @@ export function TodoistSidebar({
         }
       }
     }
-  }, [dragOverGroup, draggedTaskId, dropTarget, taskGroups]);
+  }, [continuous, dragOverGroup, draggedTaskId, dropTarget, taskGroups]);
 
   React.useLayoutEffect(() => {
     const container = groupsRef.current;
