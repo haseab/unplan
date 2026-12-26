@@ -1634,8 +1634,11 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         timeMax: params.get("timeMax")!,
         timeMin: params.get("timeMin")!,
       });
+      // Account reads settle individually, including aborts when a retained panel hides.
+      // Leave cancelled ranges uncovered so reconnecting can request them again.
       if (
-        loadVersion !== googleEventsLoadVersionRef.current
+        controller.signal.aborted
+        || loadVersion !== googleEventsLoadVersionRef.current
         || request.key !== googleEventsDesiredRangeRef.current?.key
       ) return false;
       data.events = reconcileServerNotes(data.events ?? [], noteGeneration);
