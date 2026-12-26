@@ -3381,6 +3381,8 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         .forEach(({ task, index }) => insertLocalTodoistTaskAt(task, index));
     };
     removeLocalTodoistTasks(taskIds);
+    const removed = deleted.map(({ task }) => task);
+    const settle = taskList?.onDeletePending?.(removed, taskGroupParents);
 
     queueActionToast(
       `Deleted ${source.length === 1 ? todoistTaskDisplayTitle(source[0].content) : `${source.length} tasks`}`,
@@ -3388,6 +3390,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         duration: toastDuration,
         onUndo: () => {
           restoreTasks(deleted);
+          settle?.(removed);
           onRestore?.("undo");
         },
         onSubmit: async (reportProgress) => {
@@ -3396,6 +3399,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
             (task) => deleteTodoistTask(task.id),
             (completed, total) => reportProgress(`Deleting tasks… ${completed}/${total}`),
           );
+          settle?.(failed.map(({ item }) => item));
           if (!failed.length) return;
 
           const failedIds = new Set(failed.map(({ item }) => item.id));
@@ -3413,7 +3417,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
       },
     );
     return true;
-  }, [confirmBulkAction, deleteTodoistTask, insertLocalTodoistTaskAt, removeLocalTodoistTasks, toastDuration, todoistTasks]);
+  }, [confirmBulkAction, deleteTodoistTask, insertLocalTodoistTaskAt, removeLocalTodoistTasks, taskGroupParents, taskList, toastDuration, todoistTasks]);
 
   const copySelection = React.useCallback(() => {
     const source = eventsRef.current.filter((event) => selected.has(event.id));
@@ -3719,6 +3723,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
   const {
     focusCalendar: focusCalendarSurface,
     focusSidebar: focusSidebarSurface,
+    rememberScheduledTask,
   } = useCalendarSidebarFocus(focusCalendarTarget);
 
   React.useLayoutEffect(() => {
@@ -4890,6 +4895,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         event.preventDefault();
         event.stopPropagation();
         try {
+          rememberScheduledTask(task.id);
           const scheduled = scheduleTodoistTaskAtPresent(task);
           const start = new Date(scheduled.start);
           const eventKey = calendarEventKey(scheduled.calendarId, scheduled.id);
@@ -4937,7 +4943,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
     };
     addScopedKeyListener(document, handleCrossSurfaceMove, true);
     return () => removeScopedKeyListener(document, handleCrossSurfaceMove, true);
-  }, [activeSelectionSurface, calendarViewStart, moveCalendarEventsToTaskFolder, renderedDays, renderedEventElements, scheduleTodoistTaskAtPresent, selected, visibleTodoistTasks]);
+  }, [activeSelectionSurface, calendarViewStart, moveCalendarEventsToTaskFolder, rememberScheduledTask, renderedDays, renderedEventElements, scheduleTodoistTaskAtPresent, selected, visibleTodoistTasks]);
 
   React.useLayoutEffect(() => {
     const pending = pendingKeyboardScheduledEventRef.current;

@@ -17,6 +17,9 @@ export type CalendarPresentation = {
     emptyTitle?: string;
     emptyDescription?: string;
     shortcuts?: ReactNode;
+    /** Called at optimistic removal. The returned callback receives only restored tasks. */
+    onDeletePending?: (tasks: TodoistTask[], parents: TodoistGroupParents) =>
+      ((restored: TodoistTask[]) => void) | undefined;
     select?: (tasks: TodoistTask[], parents: TodoistGroupParents, now: Date) =>
       { tasks: TodoistTask[]; groups: string[] };
   };

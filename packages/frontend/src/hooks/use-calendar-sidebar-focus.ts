@@ -6,7 +6,8 @@ import { addScopedKeyListener, frontendDocument, removeScopedKeyListener } from 
 
 import * as React from "react";
 import { sidebarHorizontalArrowAction } from "../lib/event-keyboard-navigation.js";
-import { sidebarFocusFallbackNavigationId } from "../lib/task-sidebar-order.js";
+import { listItemIdAfterRemoval } from "../lib/list-selection.js";
+import { sidebarFocusFallbackNavigationId, sidebarTaskNavigationId } from "../lib/task-sidebar-order.js";
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -27,6 +28,29 @@ const visibleFocusableElement = (root: Element | null) => {
 const isCollapsedSidebarTask = (element: HTMLElement | null) =>
   Boolean(element?.closest(".todo-event-group-blocks-shell[data-collapsed='true']"));
 
+export const scheduledTaskFocusIds = (sidebar: HTMLElement, taskId: string) => {
+  const current = sidebarTaskNavigationId(taskId);
+  const orderedIds = [...sidebar.querySelectorAll<HTMLElement>(
+    "[data-sidebar-navigation-kind='task']",
+  )].flatMap((row) => {
+    const id = row.dataset.sidebarNavigationId;
+    return id && !isCollapsedSidebarTask(row) ? [id] : [];
+  });
+  const neighbor = listItemIdAfterRemoval({ orderedIds, removedIds: new Set([current]) });
+  // Prefer the original row if scheduling failed or was undone before returning.
+  return neighbor ? [current, neighbor] : [current];
+};
+
+export const rememberedSidebarTask = (sidebar: HTMLElement, ids: string[]) => {
+  for (const id of ids) {
+    const row = sidebar.querySelector<HTMLElement>(
+      `[data-sidebar-navigation-id="${CSS.escape(id)}"]`,
+    );
+    if (row && !isCollapsedSidebarTask(row)) return row;
+  }
+  return null;
+};
+
 const isEditableSidebarTarget = (target: EventTarget | null) =>
   target instanceof Element
   && Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
@@ -37,7 +61,12 @@ export const useCalendarSidebarFocus = (
   React.useEffect(() => frontendHost().mountCalendarFocus?.(() => focusCalendarTarget(null)), [focusCalendarTarget]);
   const calendarEventKeyRef = React.useRef<string | null>(null);
   const recentOpenFolderIdsRef = React.useRef<string[]>([]);
-  const sidebarTaskNavigationIdRef = React.useRef<string | null>(null);
+  const sidebarTaskIdsRef = React.useRef<string[]>([]);
+
+  const rememberScheduledTask = React.useCallback((taskId: string) => {
+    const sidebar = frontendDocument.querySelector<HTMLElement>(".right-sidebar");
+    if (sidebar) sidebarTaskIdsRef.current = scheduledTaskFocusIds(sidebar, taskId);
+  }, []);
 
   const sidebarOpenFolders = React.useCallback((sidebar: HTMLElement) => {
     const openFolders = new Map<string, string[]>();
@@ -101,7 +130,7 @@ export const useCalendarSidebarFocus = (
         sidebarItem?.dataset.sidebarNavigationKind === "task"
         && sidebarItem.dataset.sidebarNavigationId
       ) {
-        sidebarTaskNavigationIdRef.current = sidebarItem.dataset.sidebarNavigationId;
+        sidebarTaskIdsRef.current = [sidebarItem.dataset.sidebarNavigationId];
       }
     };
     document.addEventListener("focusin", rememberFocusedItem, true);
@@ -122,7 +151,7 @@ export const useCalendarSidebarFocus = (
         sidebarItem?.dataset.sidebarNavigationKind === "task"
         && sidebarItem.dataset.sidebarNavigationId
       ) {
-        sidebarTaskNavigationIdRef.current = sidebarItem.dataset.sidebarNavigationId;
+        sidebarTaskIdsRef.current = [sidebarItem.dataset.sidebarNavigationId];
       }
     }
     return focusCalendarTarget(
@@ -145,12 +174,7 @@ export const useCalendarSidebarFocus = (
 
     const sidebar = frontendDocument.querySelector<HTMLElement>(".right-sidebar");
     if (!sidebar) return false;
-    const rememberedId = sidebarTaskNavigationIdRef.current;
-    const remembered = rememberedId
-      ? sidebar.querySelector<HTMLElement>(
-          `[data-sidebar-navigation-id="${CSS.escape(rememberedId)}"]`,
-        )
-      : null;
+    const remembered = rememberedSidebarTask(sidebar, sidebarTaskIdsRef.current);
     syncRecentOpenFolders(sidebar);
     const openFolders = sidebarOpenFolders(sidebar);
     const firstFolder = sidebar.querySelector<HTMLElement>(
@@ -166,7 +190,7 @@ export const useCalendarSidebarFocus = (
           `[data-sidebar-navigation-id="${CSS.escape(fallbackId)}"]`,
         )
       : null;
-    const target = (!isCollapsedSidebarTask(remembered) ? remembered : null)
+    const target = remembered
       ?? fallback
       ?? sidebar.querySelector<HTMLElement>("[data-sidebar-navigation-id]")
       ?? sidebar.querySelector<HTMLElement>("[data-sidebar-primary-focus]")
@@ -212,5 +236,5 @@ export const useCalendarSidebarFocus = (
       removeScopedKeyListener(document, handleSidebarHorizontalArrow, true);
   }, []);
 
-  return { focusCalendar, focusSidebar };
+  return { focusCalendar, focusSidebar, rememberScheduledTask };
 };
