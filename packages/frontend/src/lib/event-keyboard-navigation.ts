@@ -242,6 +242,7 @@ export const isPastEventDuplicateShortcut = ({
 export type CrossSurfaceMoveAction =
   | "schedule-sidebar-task"
   | "triage-sidebar-tasks"
+  | "sidebar-calendar-events"
   | "triage-calendar-events";
 
 export const eventIdsForKeyboardAction = (
@@ -271,7 +272,11 @@ export const crossSurfaceMoveShortcut = ({
   modalOpen: boolean;
   shiftKey: boolean;
 }): CrossSurfaceMoveAction | null => {
-  if (!metaKey || !shiftKey || altKey || editable || modalOpen) return null;
+  if (!shiftKey || editable || modalOpen) return null;
+  if (activeSurface === "calendar" && key === "ArrowRight" && altKey && !metaKey) {
+    return "sidebar-calendar-events";
+  }
+  if (!metaKey || altKey) return null;
   if (activeSurface === "sidebar" && key === "ArrowLeft") {
     return "schedule-sidebar-task";
   }
