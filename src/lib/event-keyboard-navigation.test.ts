@@ -143,7 +143,7 @@ test("Command or Control + comma opens settings", () => {
   assert.equal(shortcut({ shiftKey: true }), false);
 });
 
-test("Command+Shift moves items between the active sidebar and calendar surfaces", () => {
+test("Calendar and sidebar move shortcuts distinguish the task list from triage", () => {
   const shortcut = (
     activeSurface: "calendar" | "sidebar",
     key: string,
@@ -162,6 +162,14 @@ test("Command+Shift moves items between the active sidebar and calendar surfaces
   assert.equal(shortcut("sidebar", "ArrowLeft"), "schedule-sidebar-task");
   assert.equal(shortcut("sidebar", "ArrowRight"), "triage-sidebar-tasks");
   assert.equal(shortcut("calendar", "ArrowRight"), "triage-calendar-events");
+  const optionShift = { metaKey: false, altKey: true };
+  assert.equal(shortcut("calendar", "ArrowRight", optionShift), "sidebar-calendar-events");
+  assert.equal(shortcut("sidebar", "ArrowRight", optionShift), null);
+  assert.equal(shortcut("calendar", "ArrowLeft", optionShift), null);
+  assert.equal(shortcut("calendar", "ArrowRight", { ...optionShift, editable: true }), null);
+  assert.equal(shortcut("calendar", "ArrowRight", { ...optionShift, modalOpen: true }), null);
+  assert.equal(shortcut("calendar", "ArrowRight", { ...optionShift, shiftKey: false }), null);
+  assert.equal(shortcut("calendar", "ArrowRight", { altKey: true }), null);
   assert.equal(shortcut("calendar", "ArrowLeft"), null);
   assert.equal(shortcut("sidebar", "ArrowLeft", { editable: true }), null);
   assert.equal(shortcut("calendar", "ArrowRight", { modalOpen: true }), null);

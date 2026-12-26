@@ -427,6 +427,7 @@ type DragOverlayItem = {
 };
 
 type ActiveEventDrag = {
+  overTaskSidebar: boolean;
   dayDelta: number;
   items: DragOverlayItem[];
   minuteDelta: number;
@@ -2330,6 +2331,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         setActiveEventDrag((current) => ({
           dayDelta,
           items: current?.items ?? drag.items,
+          overTaskSidebar: isOverTodoTarget,
           minuteDelta,
           offsetX,
           offsetY,
@@ -4743,7 +4745,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
     keyboardAnchorKey: string | null,
     group = "Ungrouped",
   ) => {
-    const destination = group === "Ungrouped" ? "Triage" : group;
+    const destination = group === "Ungrouped" ? "Triage" : todoistGroupDisplayName(group);
     const candidates = partitionCalendarEventsForTodoist(requestedEvents, calendars);
     if (!candidates.eligible.length) {
       toast.error(`Events from the Todoist calendar can’t be added to ${destination}`);
@@ -4914,7 +4916,9 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         return;
       }
 
-      if (action !== "triage-calendar-events") return;
+      const toSidebar = action === "sidebar-calendar-events";
+      if (!toSidebar && action !== "triage-calendar-events") return;
+      if (toSidebar && (event.ctrlKey || event.isComposing)) return;
 
       const focusedEventId = target?.closest<HTMLElement>("[data-calendar-event-id]")
         ?.dataset.calendarEventId;
@@ -4923,6 +4927,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
       if (!requestedEvents.length) return;
       event.preventDefault();
       event.stopPropagation();
+      if (toSidebar && event.repeat) return;
       const requestedEventIds = new Set(requestedEvents.map(({ id }) => id));
       const requestedEventKeys = renderedEventElements().flatMap((element) =>
         element.dataset.eventKey
@@ -4939,11 +4944,16 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         focusedEventKey,
         requestedEventKeys,
       ) ?? requestedEventKeys[0] ?? null;
-      void moveCalendarEventsToTaskFolder(requestedEvents, keyboardAnchorKey);
+      if (toSidebar) setRightSidebarTab("todos");
+      void moveCalendarEventsToTaskFolder(
+        requestedEvents,
+        keyboardAnchorKey,
+        toSidebar ? taskList?.defaultGroup ?? TODOIST_ROOT_GROUP : "Ungrouped",
+      );
     };
     addScopedKeyListener(document, handleCrossSurfaceMove, true);
     return () => removeScopedKeyListener(document, handleCrossSurfaceMove, true);
-  }, [activeSelectionSurface, calendarViewStart, moveCalendarEventsToTaskFolder, rememberScheduledTask, renderedDays, renderedEventElements, scheduleTodoistTaskAtPresent, selected, visibleTodoistTasks]);
+  }, [activeSelectionSurface, calendarViewStart, moveCalendarEventsToTaskFolder, rememberScheduledTask, renderedDays, renderedEventElements, scheduleTodoistTaskAtPresent, selected, taskList?.defaultGroup, visibleTodoistTasks]);
 
   React.useLayoutEffect(() => {
     const pending = pendingKeyboardScheduledEventRef.current;
@@ -6011,6 +6021,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
       startMinute: geometry.top / pixelsPerMinute,
     })),
   );
+  const showCalendarProjection = activeEventDrag && !activeEventDrag.overTaskSidebar;
   const activeDragEventKeys = new Set(
     activeEventDrag?.items.map(({ event }) =>
       calendarEventKey(event.calendarId, event.id),
@@ -6175,7 +6186,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
                 const positionStyle = eventInlinePosition(renderedDayCount, dayIndex);
                 return (
                   <React.Fragment key={`${event.calendarId}-${event.id}`}>
-                    {isDragSource && (
+                    {isDragSource && showCalendarProjection && (
                       <div
                         className="event-drop-projection event-drop-projection-all-day"
                         style={{
@@ -6332,7 +6343,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
                 />
               );
             })}
-            {activeEventDrag && timedEventSegments.flatMap(({ event, geometry, key }) => {
+            {showCalendarProjection && timedEventSegments.flatMap(({ event, geometry, key }) => {
               if (!activeDragEventKeys.has(calendarEventKey(event.calendarId, event.id))) {
                 return [];
               }
@@ -6528,7 +6539,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
               <span>Move selected events by 15 minutes</span><span><kbd>⌥ ↑</kbd> <kbd>⌥ ↓</kbd></span>
               <span>Stack selected events without gaps</span><kbd>⌥ ⌘ ↑</kbd>
               <span>Stack selection and move to the latest 15-minute block</span><kbd>⌥ ⌘ ↓</kbd>
-              <span>Previous / next day</span><span><kbd>⌥ ⇧ ←</kbd> <kbd>⌥ ⇧ →</kbd></span>
+              <span>Previous / next day (no event selected)</span><span><kbd>⌥ ⇧ ←</kbd> <kbd>⌥ ⇧ →</kbd></span>
               <span>Shorten / lengthen selected events from the bottom</span><span><kbd>⌥ ⇧ ↑</kbd> <kbd>⌥ ⇧ ↓</kbd></span>
               <span>Fill gap to previous / next event</span><span><kbd>⌥ ⇧ ⌘ ↑</kbd> <kbd>⌥ ⇧ ⌘ ↓</kbd></span>
               <span>Move task to adjacent folder</span><span><kbd>⌥ ⇧ ↑</kbd> <kbd>⌥ ⇧ ↓</kbd></span>
@@ -6537,6 +6548,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
               <span>Toggle left sidebar</span><kbd>⌘ \\</kbd>
               <span>Schedule sidebar task now</span><kbd>⌘ ⇧ ←</kbd>
               <span>Add selected events to task folder</span><kbd>{frontendHost().timelineHistory?.altKey === false ? "⌘ ⌥ ⇧ P" : "⌘ ⇧ P"}</kbd>
+              <span>Move calendar event to task sidebar</span><kbd>⌥ ⇧ →</kbd>
               <span>Move calendar event to Triage</span><kbd>⌘ ⇧ →</kbd>
               <span>Go to any date</span><kbd>⌘ G</kbd>
               <span>Find visible calendar events</span><kbd>⌘ F</kbd>
