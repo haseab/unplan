@@ -4,6 +4,7 @@ import {
   differenceInCalendarDays,
   differenceInMinutes,
   format,
+  isSameDay,
   parseISO,
   startOfDay,
   startOfWeek,
@@ -36,6 +37,11 @@ export const latestQuarterHour = (date: Date) => {
   );
   return latest;
 };
+
+export function scheduledTaskInView(event: Pick<CalendarEvent, "start">, days: readonly Date[]) {
+  const start = parseISO(event.start);
+  return days.some((day) => isSameDay(day, start));
+}
 
 export const nextAvailableEventStart = (
   events: CalendarEvent[],

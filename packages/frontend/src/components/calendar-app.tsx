@@ -269,6 +269,7 @@ import {
   latestQuarterHour,
   moveEvent,
   nextAvailableEventStart,
+  scheduledTaskInView,
   retimePastEventToLatestQuarterHour,
   resolveKeyboardResizeEdge,
   resizeEvent,
@@ -4610,8 +4611,11 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
       ...current,
       ...moves.map(({ calendar }) => calendar.id),
     ]));
-    setActiveSelectionSurface("calendar");
-    setSelected(eventIds);
+    const inView = scheduledTaskInView(moves[0].event, renderedDays);
+    if (inView) {
+      setActiveSelectionSurface("calendar");
+      setSelected(eventIds);
+    }
     moves.forEach(({ task }) => {
       if (isExtractedTodoistTask(task, extractionProject?.id)) optimisticallyRemoveExtractedTask(task.id);
     });
@@ -4619,7 +4623,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
 
     queueActionToast(
       moves.length === 1
-        ? `Scheduled ${moves[0].event.title}`
+        ? `Scheduled ${moves[0].event.title} for ${format(new Date(moves[0].event.start), "EEE, MMM d 'at' h:mm a")}`
         : `Scheduled ${moves.length} tasks`,
       {
         createsResourceIds: eventIds,
@@ -4719,7 +4723,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
           : "Creating calendar events…",
       });
     return moves;
-  }, [completeTodoistTask, completeExtractedTask, extractionProject?.id, optimisticallyRemoveExtractedTask, restoreExtractedTask, defaultTaskCalendar, removeLocalTodoistTasks, replaceLocalTodoistTask, toastDuration, writableCalendars]);
+  }, [completeTodoistTask, completeExtractedTask, extractionProject?.id, optimisticallyRemoveExtractedTask, restoreExtractedTask, defaultTaskCalendar, removeLocalTodoistTasks, replaceLocalTodoistTask, renderedDays, toastDuration, writableCalendars]);
 
   const scheduleTodoistTaskAtPresent = React.useCallback((task: TodoistTask, onRestore?: TaskTriageRestore) => {
     const present = latestQuarterHour(new Date());
@@ -4742,6 +4746,15 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
     if (!scheduled) throw new Error("Task could not be scheduled");
     return scheduled;
   }, [defaultTaskCalendar?.id, scheduleTodoistTasks]);
+
+  const scheduleAndFocusVisibleTask = React.useCallback((task: TodoistTask, restore?: TaskTriageRestore) => {
+    const scheduled = scheduleTodoistTaskAtPresent(task, restore);
+    pendingKeyboardScheduledEventRef.current = null;
+    if (!scheduledTaskInView(scheduled, renderedDays)) return;
+    const eventKey = calendarEventKey(scheduled.calendarId, scheduled.id);
+    selectionAnchorRef.current = eventKey;
+    pendingKeyboardScheduledEventRef.current = { eventId: scheduled.id, eventKey };
+  }, [renderedDays, scheduleTodoistTaskAtPresent]);
 
   const dropTodoistTaskOnCalendar = React.useCallback((dropEvent: React.DragEvent<HTMLDivElement>) => {
     dropEvent.preventDefault();
@@ -4945,18 +4958,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         event.stopPropagation();
         try {
           rememberScheduledTask(task.id);
-          const scheduled = scheduleTodoistTaskAtPresent(task);
-          const start = new Date(scheduled.start);
-          const eventKey = calendarEventKey(scheduled.calendarId, scheduled.id);
-          pendingKeyboardScheduledEventRef.current = {
-            eventId: scheduled.id,
-            eventKey,
-          };
-          selectionAnchorRef.current = eventKey;
-          setSelected(new Set([scheduled.id]));
-          if (!renderedDays.some((day) => isSameDay(day, start))) {
-            setWeekStart(calendarViewStart(start));
-          }
+          scheduleAndFocusVisibleTask(task);
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Task could not be scheduled");
         }
@@ -5000,7 +5002,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
     };
     addScopedKeyListener(document, handleCrossSurfaceMove, true);
     return () => removeScopedKeyListener(document, handleCrossSurfaceMove, true);
-  }, [activeSelectionSurface, calendarViewStart, moveCalendarEventsToTaskFolder, rememberScheduledTask, renderedDays, renderedEventElements, scheduleTodoistTaskAtPresent, selected, taskList?.defaultGroup, visibleTodoistTasks]);
+  }, [activeSelectionSurface, moveCalendarEventsToTaskFolder, rememberScheduledTask, renderedEventElements, scheduleAndFocusVisibleTask, selected, taskList?.defaultGroup, visibleTodoistTasks]);
 
   React.useLayoutEffect(() => {
     const pending = pendingKeyboardScheduledEventRef.current;
@@ -6181,17 +6183,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
 
         <PriorityCalendarTriage
           tasks={priorityCalendarTriageTasks(visibleTodoistTasks, taskGroupParents)}
-          onSchedule={(task, restore) => {
-            const scheduled = scheduleTodoistTaskAtPresent(task, restore);
-            const start = new Date(scheduled.start);
-            if (!renderedDays.some((day) => isSameDay(day, start))) {
-              setWeekStart(calendarViewStart(start));
-            }
-            pendingKeyboardScheduledEventRef.current = {
-              eventId: scheduled.id,
-              eventKey: calendarEventKey(scheduled.calendarId, scheduled.id),
-            };
-          }}
+          onSchedule={scheduleAndFocusVisibleTask}
           onDelete={(task, restore) => deleteTodoistTasks([task], restore)}
           onSendToAi={openPriorityTaskCapture}
         />
