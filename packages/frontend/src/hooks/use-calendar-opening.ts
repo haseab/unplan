@@ -5,11 +5,31 @@ import { startOfDay } from "date-fns";
 import { calendarViewportReady, observeCalendarViewport } from "../lib/calendar-viewport.js";
 
 /** Open at the present, but leave navigation alone while the calendar is visible. */
-export function useCalendarOpening({ scrollRef, pixelsPerMinute, setViewStart }: {
+export function useCalendarOpening({ scrollRef, pixelsPerMinute, setViewStart, setNow }: {
+  setNow: (now: Date) => void;
   scrollRef: React.RefObject<HTMLDivElement | null>;
   pixelsPerMinute: number;
   setViewStart: React.Dispatch<React.SetStateAction<Date>>;
 }) {
+  React.useLayoutEffect(() => {
+    const refreshClock = () => setNow(new Date());
+    const onVisibilityChange = () => {
+      if (!document.hidden) refreshClock();
+    };
+    // Retained panels reconnect their effects with the previous clock value.
+    refreshClock();
+    const timer = window.setInterval(refreshClock, 60_000);
+    window.addEventListener("focus", refreshClock);
+    window.addEventListener("pageshow", refreshClock);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshClock);
+      window.removeEventListener("pageshow", refreshClock);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [setNow]);
+
   const scale = React.useRef(pixelsPerMinute);
   React.useLayoutEffect(() => {
     scale.current = pixelsPerMinute;
@@ -35,6 +55,8 @@ export function useCalendarOpening({ scrollRef, pixelsPerMinute, setViewStart }:
       visible = ready;
       if (!ready) window.cancelAnimationFrame(frame);
       if (opening) {
+        // A parked panel can also reopen without reconnecting effects.
+        setNow(new Date());
         // Let saved zoom and the visible grid finish layout before centering.
         frame = window.requestAnimationFrame(() => {
           frame = window.requestAnimationFrame(goToToday);
@@ -42,6 +64,6 @@ export function useCalendarOpening({ scrollRef, pixelsPerMinute, setViewStart }:
       }
     });
     return () => { stop(); window.cancelAnimationFrame(frame); };
-  }, [goToToday, scrollRef]);
+  }, [goToToday, scrollRef, setNow]);
   return goToToday;
 }

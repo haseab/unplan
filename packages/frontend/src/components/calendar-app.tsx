@@ -1415,7 +1415,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
     }
   }, []);
 
-  const goToToday = useCalendarOpening({ scrollRef, pixelsPerMinute, setViewStart: setWeekStart });
+  const goToToday = useCalendarOpening({ setNow, scrollRef, pixelsPerMinute, setViewStart: setWeekStart });
   React.useEffect(() => {
     const persistCurrentPosition = () => {
       const current = currentCalendarPositionRef.current;
@@ -1430,10 +1430,8 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
       });
     };
     window.addEventListener("pagehide", persistCurrentPosition);
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => {
       window.removeEventListener("pagehide", persistCurrentPosition);
-      window.clearInterval(timer);
       if (positionScrollTimerRef.current !== null) {
         window.clearTimeout(positionScrollTimerRef.current);
       }
