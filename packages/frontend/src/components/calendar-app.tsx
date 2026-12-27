@@ -8,6 +8,7 @@ import { priorityCalendarTriageTasks } from "../lib/priority-calendar-triage.js"
 import { openPriorityTaskCapture } from "../lib/priority-task-ai.js";
 import type { CalendarTaskTriage } from "../lib/calendar-task-triage.js";
 import { panelCoordinates } from "../runtime.js";
+import { EventSelectionHistory, selectionHistoryDirection, type EventLocation } from "../lib/event-selection-history.js";
 import { useCalendarOpening } from "../hooks/use-calendar-opening.js";
 import { calendarViewportReady } from "../lib/calendar-viewport.js";
 import { eventCaptureAttributes, frontendHost } from "../runtime.js";
@@ -880,7 +881,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
   const loadGoogleEventsRef = React.useRef<(
     request: GoogleEventLoadRequest,
   ) => Promise<boolean>>(async () => false);
-  const pendingSearchNavigationRef = React.useRef<{
+  const pendingEventNavigationRef = React.useRef<{
     calendarId: string;
     direction: DateNavigationDirection;
     eventId: string;
@@ -2027,15 +2028,30 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
     [calendars, google.connected],
   );
 
-  const navigateToSearchEvent = React.useCallback((event: CalendarEvent) => {
+  const selectionHistory = React.useRef(new EventSelectionHistory());
+  React.useLayoutEffect(() => {
+    const anchor = selectedEvents.length === 1 ? selectedEvents[0] : selectedEvents.find(
+      (item) => calendarEventKey(item.calendarId, item.id) === selectionAnchorRef.current,
+    );
+    if (anchor) selectionHistory.current.select(anchor);
+  }, [selectedEvents, selectionHistory]);
+
+  const revealEventLocation = React.useCallback((event: EventLocation) => {
     const targetDate = startOfDay(parseISO(event.start));
-    pendingSearchNavigationRef.current = {
+    pendingEventNavigationRef.current = {
       calendarId: event.calendarId,
       direction: navigationDirection(targetDate, startOfDay(weekStart)),
       eventId: event.id,
     };
+    setVisibleCalendars((current) => current.has(event.calendarId)
+      ? current : new Set(current).add(event.calendarId));
+    selectionAnchorRef.current = calendarEventKey(event.calendarId, event.id);
+    setSelected(new Set([event.id]));
+    setWeekStart(targetDate);
+  }, [weekStart]);
+
+  const navigateToSearchEvent = React.useCallback((event: CalendarEvent) => {
     setEventSearchOpen(false);
-    setVisibleCalendars((current) => new Set(current).add(event.calendarId));
     setEvents((current) => [
       ...current.filter(
         (candidate) =>
@@ -2043,10 +2059,28 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
       ),
       event,
     ]);
-    selectionAnchorRef.current = calendarEventKey(event.calendarId, event.id);
-    setSelected(new Set([event.id]));
-    setWeekStart(targetDate);
-  }, [setEventSearchOpen, weekStart]);
+    revealEventLocation(event);
+  }, [revealEventLocation, setEventSearchOpen]);
+
+  const travelEventSelection = React.useCallback((direction: "back" | "forward") => {
+    const target = selectionHistory.current.travel(direction, {
+      viewStart: getVisibleViewStart(weekStart, dayCount),
+      scrollTop: scrollRef.current?.scrollTop ?? 0,
+    }, dayCount, selected.size > 0);
+    if (!target) return;
+    eventNavigationHistoryRef.current.length = 0;
+    pendingPresentNavigationRef.current = null;
+    setActiveSelectionSurface("calendar");
+    setEventDetailsPreview(null);
+    if ("id" in target) {
+      revealEventLocation(target);
+    } else {
+      pendingEventNavigationRef.current = null;
+      clearEventSelection();
+      setWeekStart(target.viewStart);
+      if (scrollRef.current) scrollRef.current.scrollTop = target.scrollTop;
+    }
+  }, [clearEventSelection, dayCount, getVisibleViewStart, revealEventLocation, selected.size, selectionHistory, weekStart]);
 
   const editSearchMatches = React.useCallback((matches: CalendarEvent[]) => {
     const selection = selectSearchMatches(eventsRef.current, matches, calendars);
@@ -2080,8 +2114,12 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
   }, []);
 
   React.useEffect(() => {
-    const target = pendingSearchNavigationRef.current;
+    const target = pendingEventNavigationRef.current;
     if (!target) return;
+    if (!selected.has(target.eventId)) {
+      pendingEventNavigationRef.current = null;
+      return;
+    }
     const eventExists = events.some(
       (event) =>
         event.id === target.eventId && event.calendarId === target.calendarId,
@@ -2097,12 +2135,12 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
           && candidate.dataset.calendarId === target.calendarId,
       );
       if (!element) return;
-      pendingSearchNavigationRef.current = null;
+      pendingEventNavigationRef.current = null;
       element.focus({ preventScroll: true });
       animateDateNavigation(target.direction, element);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [animateDateNavigation, events, renderStart]);
+  }, [animateDateNavigation, events, renderStart, selected, weekStart]);
 
   const persistMovedEvents = React.useCallback(
     async (
@@ -4106,6 +4144,14 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
         }
       }
       if (isEditableTarget(event.target)) return;
+      const direction = selectionHistoryDirection(event);
+      if (direction && !creationDraft && !showVisibleEventFinder &&
+          !frontendDocument.querySelector(".modal-backdrop")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) travelEventSelection(direction);
+        return;
+      }
       if (modifier && event.shiftKey && event.altKey === (frontendHost().timelineHistory?.altKey === false) && (event.code === "KeyP" || event.key.toLowerCase() === "p")
         && (activeSelectionSurface === "calendar" || rightSidebarTab === "events")
         && selected.size && !frontendDocument.querySelector(".modal-backdrop")) {
@@ -4298,7 +4344,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
     };
     addScopedKeyListener(window, handleKeyDown);
     return () => removeScopedKeyListener(window, handleKeyDown);
-  }, [activeSelectionSurface, calendarViewStart, cancelActiveInteraction, cancelSelectedPendingEventCreation, cancelVisibleEventFinder, changeDayCount, clearEventSelection, closeDateCommand, copySelection, createKeyboardEvent, creationDraft, dayCount, deleteEvents, dismissCreationDraft, duplicateEvents, eventNavigationRepeat, extractedTasks.length, focusCalendarSurface, focusRenderedEvent, focusSidebarSurface, google.connected, navigateBetweenEvents, navigateDays, openDateCommand, openEventSearch, openVisibleEventFinder, requestCalendarRefresh, rightSidebarTab, selected, setEventSearchOpen, showDateCommandDialog, showEventSearch, showSettings, showShortcuts, showVisibleEventFinder, refreshing, startTaskTriage, ungroupedTodoistTasks.length]);
+  }, [activeSelectionSurface, calendarViewStart, cancelActiveInteraction, cancelSelectedPendingEventCreation, cancelVisibleEventFinder, changeDayCount, clearEventSelection, closeDateCommand, copySelection, createKeyboardEvent, creationDraft, dayCount, deleteEvents, dismissCreationDraft, duplicateEvents, eventNavigationRepeat, extractedTasks.length, focusCalendarSurface, focusRenderedEvent, focusSidebarSurface, google.connected, navigateBetweenEvents, navigateDays, openDateCommand, openEventSearch, openVisibleEventFinder, requestCalendarRefresh, rightSidebarTab, selected, setEventSearchOpen, showDateCommandDialog, showEventSearch, showSettings, showShortcuts, showVisibleEventFinder, refreshing, startTaskTriage, travelEventSelection, ungroupedTodoistTasks.length]);
 
   const toggleCalendar = (calendarId: string) => {
     const calendar = calendars.find((candidate) => candidate.id === calendarId);
@@ -6526,6 +6572,7 @@ function CalendarView({ demo = false, taskTriage }: CalendarAppProps) {
             <div className="shortcut-grid">
               <span>Join the next call</span><kbd>⌘ J</kbd>
               <span>Go to today</span><kbd>T</kbd>
+              <span>Back / forward through event selections</span><span><kbd>⌘ [</kbd> <kbd>⌘ ]</kbd></span>
               <span>New time entry</span><kbd>⌘ N</kbd>
               <span>New event at the latest 15-minute block</span><kbd>⌘ ⌥ N</kbd>
               <span>New event after / before selected event</span><span><kbd>N</kbd> <kbd>⌥ N</kbd></span>
