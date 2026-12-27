@@ -38,7 +38,9 @@ export const eventContentLayout = (
     return { density, showLocation: false, timeLabelKind: "start" };
   }
 
-  const verticalPadding = density === "time" ? 2 : 6;
+  const paddingTop = 3;
+  const paddingBottom = density === "time" ? 1 : 3;
+  const verticalPadding = paddingTop + paddingBottom;
   const availableHeight = Math.max(renderedHeight - verticalPadding, 0);
   const titleLines = Math.min(Math.max(Math.round(measuredTitleLines), 1), 2);
   let usedHeight = titleLines * TITLE_LINE_HEIGHT;
