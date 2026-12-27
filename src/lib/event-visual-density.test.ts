@@ -25,7 +25,9 @@ test("event content uses remaining vertical lines for supplemental details", () 
     showLocation: false,
     timeLabelKind: "start",
   });
-  assert.equal(eventContentLayout(39, 2, false).timeLabelKind, "none");
+  assert.equal(eventContentLayout(34, 1, false).timeLabelKind, "range");
+  assert.equal(eventContentLayout(44, 2, false).timeLabelKind, "none");
+  assert.equal(eventContentLayout(45, 2, false).timeLabelKind, "range");
   assert.equal(eventContentLayout(39, 1, false).timeLabelKind, "range");
   assert.deepEqual(eventContentLayout(58, 2, true), {
     density: "details",
