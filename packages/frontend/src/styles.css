@@ -495,7 +495,7 @@ kbd {
 .all-day-row { position: sticky; z-index: 13; top: 53px; display: grid; width: 100%; min-height: 33px; grid-template-columns: 57px minmax(0, 1fr); border-bottom: 1px solid var(--line); background: var(--paper); }
 .all-day-label { position: sticky; z-index: 2; left: 0; display: flex; justify-content: flex-end; padding: 8px 8px 0 0; border-right: 1px solid var(--line); background: var(--paper); color: var(--text-faint); font-size: 8px; }
 .all-day-grid { position: relative; height: 100%; overflow: hidden; background-image: linear-gradient(to right, transparent calc(100% - 1px), var(--line) calc(100% - 1px)); }
-.all-day-event { position: absolute; top: 4px; height: 24px; overflow: hidden; padding: 0 6px 0 5px; border: 0; border-left: 4px solid var(--event-accent); border-radius: 5px; background: var(--event-surface-dark); color: var(--event-text); font-size: 9px; font-weight: 590; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; box-shadow: none; transition: filter 140ms ease, opacity 140ms ease; }
+.all-day-event { position: absolute; top: 4px; height: 24px; overflow: hidden; padding: 0 6px 0 5px; border: 0; border-left: 4px solid var(--event-accent); border-radius: 5px; background: var(--event-surface-dark); color: var(--event-text); font-weight: 590; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; box-shadow: none; transition: filter 140ms ease, opacity 140ms ease; }
 :root[data-theme="light"] .all-day-event { background: var(--event-surface-light); }
 .all-day-event[data-sync-status="pending"]::after,
 .calendar-event[data-sync-status="pending"]::after { content: ""; position: absolute; z-index: 4; top: 5px; right: 5px; width: 6px; height: 6px; border: 1px solid color-mix(in oklab, white 72%, transparent); border-radius: 50%; background: #e4a84c; box-shadow: 0 0 0 1px color-mix(in oklab, #9a681d 52%, transparent); pointer-events: none; }
@@ -562,7 +562,9 @@ kbd {
 .calendar-event[data-past="true"].event-selected { opacity: 1; filter: none; }
 .calendar-event:active { cursor: pointer; transform: scale(0.985); }
 .calendar-event .event-primary-line { display: flex; max-width: none; flex: 0 0 auto; align-items: baseline; white-space: nowrap; }
-.calendar-event strong { flex: 0 0 auto; font-size: 12px; font-weight: 520; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; }
+.all-day-event,
+.calendar-event strong { font-size: 12px; }
+.calendar-event strong { flex: 0 0 auto; font-weight: 520; line-height: 1.15; letter-spacing: -0.01em; white-space: nowrap; }
 .calendar-event.event-density-title strong { line-height: 1; }
 .calendar-event .event-time { flex: 0 0 auto; margin-left: 4px; color: color-mix(in oklab, var(--event-accent) var(--event-meta-mix), var(--event-text)); font-size: 10px; font-weight: 450; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .calendar-event:is(.event-density-time, .event-density-details) .event-primary-line { width: 100%; min-width: 0; flex-direction: column; align-items: stretch; white-space: normal; }
